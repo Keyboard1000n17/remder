@@ -191,8 +191,6 @@ if (args.values.printToStdout) {
 import { flushLogBuffer } from "./stylize";
 import {
   createCliRenderer,
-  Box,
-  Text,
   RGBA,
   createTextAttributes,
   StyledText,
@@ -209,7 +207,7 @@ import {
   TextAttributes,
 } from "@opentui/core";
 import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui";
-import fuzzysort from "fuzzysort";
+import fuzzysort, { type SnapshotKey } from "fuzzysort";
 import { stat, glob } from "node:fs/promises";
 import { openSync } from "node:fs";
 import { makeFigletFont } from "./utility-functions";
@@ -223,6 +221,7 @@ import parseInput from "./parse-input.js";
 import stylize from "./stylize.js";
 import got from "got";
 import { themes } from "./themes.js";
+import createThemeSelector from "./theme-selector";
 import { feature } from "bun:bundle";
 //#endregion
 
@@ -236,8 +235,8 @@ let detailsElementsIndex: number | null = null;
 
 //#region handle stdin
 /*
- *  NOTE: Chatgpt generated this part of the code, I can not be bothered to deal
- * with a bug in bun that has a pr waiting since june 12 2026
+ *  NOTE: ChatGPT generated this part of the code, I can not be bothered to deal
+ * with a bug in bun that has a pr waiting since June 12 2026
  * (oven-sh/bun#32153) (https://github.com/oven-sh/bun/pull/32153).
  *
  * What this code does is it checks if stdin is a TTY. If stdin is a TTY at the
@@ -275,7 +274,7 @@ terminalInput.setRawMode?.(true);
 terminalInput.resume();
 //#endregion
 
-const renderer = await createCliRenderer({
+export const renderer = await createCliRenderer({
   exitOnCtrlC: true,
   width: parseInt(args.values.width),
   height: parseInt(args.values.height),
@@ -359,6 +358,8 @@ const menu = new SelectRenderable(renderer, {
   textColor: RGBA.fromHex("#aaa"),
   marginBottom: 1,
 });
+// This is a snapshot, and it is assigned to at the end of the async loop that follwos this
+let fuzzysortSnapshot: SnapshotKey<{ name: string; description: string; value: string }>;
 (async () => {
   for await (const file of glob("**/*.md", {})) {
     let birthTime = "";
@@ -376,9 +377,10 @@ const menu = new SelectRenderable(renderer, {
     optionsArray.push(option);
     menu.requestRender();
   }
+  fuzzysortSnapshot = fuzzysort.snapshot(optionsArray, { key: "value" });
 })();
 homeRenderable.add(menu);
-const fuzzysortSnapshot = fuzzysort.snapshot(optionsArray, { key: "value" });
+
 menu.on(SelectRenderableEvents.ITEM_SELECTED, async (_, opt: SelectOption) => {
   resetDocumentState();
   contentScrollBox.getChildren().forEach((child) => contentScrollBox.remove(child));
@@ -467,25 +469,58 @@ searchRow.add(searchBox);
 root.add(searchRow);
 
 searchBox.on(InputRenderableEvents.INPUT, (val: string) => {
-  const results = fuzzysort
-    .go(val, fuzzysortSnapshot, { limit: Infinity })
-    .map((result) => result.obj);
+  const results = fuzzysort.go(val, fuzzysortSnapshot, { limit: 0 }).map((result) => result.obj);
   menu.options = results;
   noFilesFoundText.visible = results.length === 0;
 });
 searchBox.on(InputRenderableEvents.ENTER, (val: string) => {
   searchRow.visible = false;
   bottomBar.visible = true;
-  const results = fuzzysort
-    .go(val, fuzzysortSnapshot, { limit: Infinity })
-    .map((result) => result.obj);
+  const results = fuzzysort.go(val, fuzzysortSnapshot, { limit: 0 }).map((result) => result.obj);
   menu.options = results;
   menu.focus();
   noFilesFoundText.visible = results.length === 0;
 });
 
+const [themeSelectorBox, themeSelectorInput, themeSelectorMenu] = createThemeSelector(renderer);
+root.add(themeSelectorBox);
+
 const keymap = createDefaultOpenTuiKeymap(renderer);
 keymap.registerLayer({
+  enabled: () => themeSelectorBox.hasFocusedDescendant,
+  commands: [
+    // We put the functionality of closing the theme selector here because the main layer
+    // gets disabled when the theme selector is open so that it doesn't interfere with input.
+    {
+      name: "app.closeThemeSelector",
+      run() {
+        themeSelectorBox.visible = false;
+        themeSelectorInput.value = "";
+        focusedElement === "content" ? contentScrollBox.focus() : menu.focus();
+      },
+    },
+  ],
+  bindings: [{ key: "escape", cmd: "app.closeThemeSelector" }],
+});
+keymap.registerLayer({
+  enabled: () => searchRow.hasFocusedDescendant,
+  commands: [
+    // Like we did for the theme selector, we put the functionality for closing the search box
+    // here because the main layer gets disabled when it is open so that it doesn't interfere with input.
+    {
+      name: "app.closeSearchBox",
+      run() {
+        searchRow.visible = false;
+        searchBox.value = "";
+        focusedElement === "content" ? contentScrollBox.focus() : menu.focus();
+        bottomBar.visible = true;
+      },
+    },
+  ],
+  bindings: [{ key: "escape", cmd: "app.closeSearchBox" }],
+});
+keymap.registerLayer({
+  enabled: () => !themeSelectorInput.focused && !themeSelectorMenu.focused && !searchBox.focused,
   commands: [
     //#region quit
     {
@@ -654,11 +689,11 @@ keymap.registerLayer({
     //#endregion
     //#region fuzzy search files
     {
-      name: "menu.fuzzySearch",
+      name: "menu.openSearchBox",
       run() {
-        searchRow.visible = !searchRow.visible;
-        if (searchRow.visible) searchBox.focus();
-        bottomBar.visible = !bottomBar.visible;
+        searchRow.visible = true;
+        searchBox.focus();
+        bottomBar.visible = false;
       },
     },
     //#endregion
@@ -722,6 +757,15 @@ keymap.registerLayer({
       },
     },
     //#endregion
+    //#region open theme selector
+    {
+      name: "app.openThemeSelector",
+      run() {
+        themeSelectorBox.visible = true;
+        themeSelectorInput.focus();
+      },
+    },
+    //#endregion
   ],
   bindings: [
     { key: "q", cmd: "app.quit" },
@@ -736,6 +780,7 @@ keymap.registerLayer({
     { key: "shift+k", cmd: "content.prevHeading" },
     { key: "shift+j", cmd: "content.nextHeading" },
     { key: "shift+t", cmd: "app.toc" },
+    { key: "t", cmd: "app.openThemeSelector" },
     { key: "g", cmd: "content.goToTop" },
     { key: "shift+g", cmd: "content.goToBottom" },
     { key: "d", cmd: "content.goHalfPageDown" },
@@ -743,7 +788,7 @@ keymap.registerLayer({
     { key: "b", cmd: "content.goFullPageUp" },
     { key: "f", cmd: "content.goFullPageDown" },
     { key: "escape", cmd: "app.goToFileMenu" },
-    { key: "/", cmd: "menu.fuzzySearch" },
+    { key: "/", cmd: "menu.openSearchBox" },
   ],
 });
 
@@ -817,21 +862,20 @@ const bottomBarOpts: BoxOptions<BoxRenderable> = {
 };
 const bottomBar = new BoxRenderable(renderer, bottomBarOpts);
 console.log(theme.background.bottomBarLeft);
-bottomBar.add(
-  Box(
-    {
-      paddingLeft: 1,
-      paddingRight: 1,
-      backgroundColor: parseColor(theme.background.bottomBarLeft),
-      columnGap: 1,
-    },
-    Text({
-      content: "remder",
-      fg: parseColor(theme.foreground.bottomBarLeft),
-      attributes: createTextAttributes({ bold: true }),
-    }),
-  ),
+const bottomBarCorner = new BoxRenderable(renderer, {
+  paddingLeft: 1,
+  paddingRight: 1,
+  backgroundColor: parseColor(theme.background.bottomBarLeft),
+  columnGap: 1,
+});
+bottomBarCorner.add(
+  new TextRenderable(renderer, {
+    content: "remder",
+    fg: parseColor(theme.foreground.bottomBarLeft),
+    attributes: createTextAttributes({ bold: true }),
+  }),
 );
+bottomBar.add(bottomBarCorner);
 const pathIndicator = new TextRenderable(renderer, {
   content: args.positionals.at(-1) || "",
   attributes: createTextAttributes({ dim: true }),
@@ -839,7 +883,7 @@ const pathIndicator = new TextRenderable(renderer, {
 });
 bottomBar.add(pathIndicator);
 bottomBar.add(
-  Text({
+  new TextRenderable(renderer, {
     content: "? - Help",
     alignSelf: "flex-end",
     marginLeft: "auto",
@@ -913,7 +957,7 @@ for (const section of helpSections) {
     gap: 0,
   });
   sectionBox.add(
-    Text({
+    new TextRenderable(renderer, {
       content: section.title,
       height: 1,
       fg: theme.background.bottomBarLeft,
@@ -927,7 +971,7 @@ for (const section of helpSections) {
       gap: 1,
     });
     row.add(
-      Text({
+      new TextRenderable(renderer, {
         content: shortcut.key,
         width: 12,
         height: 1,
@@ -935,7 +979,7 @@ for (const section of helpSections) {
       }),
     );
     row.add(
-      Text({
+      new TextRenderable(renderer, {
         content: shortcut.description,
         flexGrow: 1,
         height: 1,

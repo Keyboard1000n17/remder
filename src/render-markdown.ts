@@ -5,8 +5,6 @@ import {
   BoxRenderable,
   StyledText,
   RGBA,
-  Box,
-  Text,
   KeyEvent,
   RenderableEvents,
   type BorderSides,
@@ -152,13 +150,12 @@ async function renderTable(ctx: RenderContext, tableToken: ProcessedToken) {
             );
             continue;
           }
-          cellRenderable.add(
-            item.content.load(
-              ctx,
-              Math.max(1, cellWidth - (isFirstColumn ? 2 : 1)),
-              cell.content.length > 1,
-            ),
+          const loadImage = item.content.load(
+            ctx,
+            Math.max(1, cellWidth - (isFirstColumn ? 2 : 1)),
+            cell.content.length > 1,
           );
+          if (loadImage) cellRenderable.add(loadImage);
         } else {
           throw new Error(`Type not recognized: expected "text" or "image" but got ${item.type}`);
         }
@@ -200,11 +197,12 @@ export async function renderMarkdown(
       case "image":
         const image = token.content;
         const imageBox = new BoxRenderable(ctx, {});
-        imageBox.add(
-          args.values.noRenderImages
-            ? ansiToTextToken(chalk.gray(image.imageAlt), ctx)
-            : image.load(ctx, ctx.width - 2, false),
-        );
+        if (args.values.noRenderImages) {
+          imageBox.add(ansiToTextToken(chalk.gray(image.imageAlt), ctx));
+        } else {
+          const loadImage = image.load(ctx, ctx.width - 2, false);
+          if (loadImage) imageBox.add(loadImage);
+        }
         componentArray.push(imageBox);
         break;
       case "paragraph": {
@@ -230,15 +228,12 @@ export async function renderMarkdown(
         for (const element of content) {
           if (element.type === "image") {
             const image = element.content;
-            paragraphBox.add(
-              args.values.noRenderImages
-                ? ansiToTextToken(chalk.gray(image.imageAlt), ctx)
-                : image.load(
-                  ctx,
-                  ctx.width - 2,
-                  content.length > 1, // this argument is a boolean!
-                ),
-            );
+            if (args.values.noRenderImages) {
+              paragraphBox.add(ansiToTextToken(chalk.gray(image.imageAlt), ctx));
+            } else {
+              const loadImage = image.load(ctx, ctx.width - 2, false);
+              if (loadImage) paragraphBox.add(loadImage);
+            }
           } else if (element.type === "text") {
             paragraphBox.add(new TextRenderable(ctx, { content: element.content }));
           }
@@ -356,16 +351,12 @@ export async function renderMarkdown(
           );
           listRenderables.forEach((listRenderable, index) => {
             if (index > 0) listRenderable.marginTop = 1;
-            bulletListbox.add(
-              Box(
-                {
-                  flexDirection: "row",
-                  gap: 1,
-                },
-                Text({ content: index === 0 ? bp : " ", fg: defaultTextColor }),
-                Box({}, listRenderable),
-              ),
+            const bulletListItemBox = new BoxRenderable(ctx, { flexDirection: "row", gap: 1 });
+            bulletListItemBox.add(
+              new TextRenderable(ctx, { content: index === 0 ? bp : " ", fg: defaultTextColor }),
             );
+            bulletListItemBox.add(listRenderable);
+            bulletListbox.add(bulletListItemBox);
           });
         }
         componentArray.push(bulletListbox);
@@ -391,22 +382,29 @@ export async function renderMarkdown(
             width,
           );
           const markerWidth = listRenderables.length + initialNumber - 1;
+          const orderedListItemBox = new BoxRenderable(ctx, {
+            flexDirection: "row",
+            gap: 1,
+          });
+          const listRenderableContainer = new BoxRenderable(ctx, {
+            gap: 1,
+            flexGrow: 1,
+            flexShrink: 1,
+          });
           listRenderables.forEach((listRenderable, index) => {
-            orderedListBox.add(
-              Box(
-                {
-                  flexDirection: "row",
-                  gap: 1,
-                },
-                Text({
-                  content: index === 0 ? `${String(number).padStart(markerWidth)}.` : " ",
+            if (index === 0) {
+              orderedListItemBox.add(
+                new TextRenderable(ctx, {
+                  content: `${String(number).padStart(markerWidth)}.`,
                   fg: defaultTextColor,
                 }),
-                Box({}, listRenderable),
-              ),
-            );
-            number++;
+              );
+            }
+            listRenderableContainer.add(listRenderable);
+            orderedListItemBox.add(listRenderableContainer);
+            orderedListBox.add(orderedListItemBox);
           });
+          number++;
         }
         componentArray.push(orderedListBox);
         break;
@@ -415,6 +413,21 @@ export async function renderMarkdown(
       case "blockquote":
         const uhb = "\u258c"; // unicode left half block
         const blockquoteBox = new BoxRenderable(ctx, {
+          paddingLeft: 1,
+          border: ["left"],
+          customBorderChars: {
+            bottomLeft: uhb,
+            bottomRight: uhb,
+            topLeft: uhb,
+            topRight: uhb,
+            vertical: uhb,
+            horizontal: uhb,
+            topT: uhb,
+            bottomT: uhb,
+            leftT: uhb,
+            rightT: uhb,
+            cross: uhb,
+          },
           alignItems: token.properties.align ?? "left",
           alignSelf: token.properties.align ?? "left",
         });
@@ -424,30 +437,7 @@ export async function renderMarkdown(
           languageToNerdFontIconMap,
           width,
         );
-        blockquoteRenderables.forEach((renderable) =>
-          blockquoteBox.add(
-            Box(
-              {
-                paddingLeft: 1,
-                border: ["left"],
-                customBorderChars: {
-                  bottomLeft: uhb,
-                  bottomRight: uhb,
-                  topLeft: uhb,
-                  topRight: uhb,
-                  vertical: uhb,
-                  horizontal: uhb,
-                  topT: uhb,
-                  bottomT: uhb,
-                  leftT: uhb,
-                  rightT: uhb,
-                  cross: uhb,
-                },
-              },
-              renderable,
-            ),
-          ),
-        );
+        blockquoteRenderables.forEach((renderable) => blockquoteBox.add(renderable));
         componentArray.push(blockquoteBox);
         break;
       //#endregion
@@ -484,7 +474,7 @@ export async function renderMarkdown(
           borderColor: parseColor(alertIconAndColor?.color || ""),
         });
         alertBox.add(
-          Text({
+          new TextRenderable(ctx, {
             content: `${alertIconAndColor?.icon} ${alertIconAndColor?.name}`,
             fg: RGBA.fromHex(alertIconAndColor?.color || ""),
           }),
@@ -524,7 +514,7 @@ export async function renderMarkdown(
           }),
         );
         box.add(
-          Text({
+          new TextRenderable(ctx, {
             content: new StyledText(ansiToTextChunks(codeTokenContent.code)),
           }),
         );
@@ -561,7 +551,7 @@ export async function renderMarkdown(
           (
             await renderMarkdown(summaryToken.content, ctx, languageToNerdFontIconMap, width)
           ).forEach((renderable) => summaryText.add(renderable));
-        const detailsBox = Box({
+        const detailsBox = new BoxRenderable(ctx, {
           id: `details-element-${detailsId}`,
           visible: isOpen ? true : false,
           alignSelf: token.properties.align ?? "left",
@@ -576,23 +566,21 @@ export async function renderMarkdown(
             width,
           )
         ).forEach((renderable) => detailsBox.add(renderable)); // the content of the details element
-        const openIndicator = Text({
+        const openIndicator = new TextRenderable(ctx, {
           content: "⏷",
           visible: isOpen ? true : false,
           id: `closed-indicator-${detailsId}`,
           fg: defaultTextColor,
         });
-        const closedIndicator = Text({
+        const closedIndicator = new TextRenderable(ctx, {
           content: "⏵",
           visible: isOpen ? false : true,
           id: `open-indicator-${detailsId}`,
           fg: defaultTextColor,
         });
-        const indicators = Box(
-          { id: `indicators-details-${detailsId}` },
-          openIndicator,
-          closedIndicator,
-        );
+        const indicators = new BoxRenderable(ctx, { id: `indicators-details-${detailsId}` });
+        indicators.add(openIndicator);
+        indicators.add(closedIndicator);
         const onSelect = () => {
           const detailsElementsArray = summaryBox.findDescendantById(
             `details-element-${detailsId}`,

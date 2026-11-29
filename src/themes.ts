@@ -3,6 +3,7 @@ import { Glob } from "bun";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import * as z from "zod";
+import { finalOpts } from "./config";
 
 type Simplify<T> = {
   [K in keyof T]: T[K];
@@ -319,6 +320,7 @@ export const themes: Record<string, DeepRequired<Theme>> = {
     },
   },
 };
+
 try {
   const themeFilesDir = join(homedir(), ".config", "remder", "themes");
   const themeFiles = await Array.fromAsync(
@@ -342,4 +344,18 @@ try {
   if (e instanceof Error && "code" in e && e.code !== "ENOENT") {
     console.error(e);
   }
+}
+
+function getTheme(val: string) {
+  const theme = themes[val];
+  if (!theme) {
+    throw new Error(`Invalid theme; ${val}`);
+  }
+  return theme;
+}
+
+export let theme: DeepRequired<Theme> = getTheme(finalOpts.values.theme);
+
+export function setTheme(val: string) {
+  theme = getTheme(val);
 }

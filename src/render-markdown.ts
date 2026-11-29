@@ -13,7 +13,7 @@ import {
 import chalk from "chalk";
 import type { ProcessedToken, HeadingObject } from "./stylize.js";
 import { finalOpts as args } from "./config.js";
-import { themes, type DeepRequired, type Theme } from "./themes.js";
+import { theme } from "./themes.js";
 import {
   ansiToTextToken,
   makeFigletFont,
@@ -21,12 +21,6 @@ import {
   ansiToTextChunks,
 } from "./utility-functions";
 
-const selectedTheme: DeepRequired<Theme> | undefined = themes[args.values.theme];
-if (!selectedTheme) {
-  throw new Error("Error while attempting to use theme");
-}
-
-const theme = selectedTheme;
 const defaultTextColor = theme.foreground.default;
 
 const headingIndexes = [0, 0, 0, 0, 0, 0];

@@ -7,18 +7,8 @@ import {
   colorStringsToChalkInstance,
 } from "./utility-functions";
 import type Image from "./image-class";
-import { themes, type DeepRequired, type Theme } from "./themes.js";
-import { finalOpts as args } from "./config.js";
+import { theme } from "./themes.js";
 import { parseColor } from "@opentui/core";
-
-const selectedTheme: DeepRequired<Theme> | undefined = themes[args.values.theme];
-if (!selectedTheme) {
-  throw new Error(
-    `Error while attempting to use theme "${args.values.theme}. Did you misspell the theme name?"`,
-  );
-}
-
-const theme = selectedTheme;
 
 export default async function tokensToString(
   tokens: ProcessedToken[],

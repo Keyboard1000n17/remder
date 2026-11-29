@@ -88,8 +88,12 @@ const opts: {
   values: { ...defaultArgs, help: false },
 };
 
+// Initialize here so we can assign to it in a bit
+export let modifyConfig: (val: string) => void;
+
 try {
-  const configFile = await Bun.file(configFilePath).text();
+  const fileRef = Bun.file(configFilePath);
+  const configFile = await fileRef.text();
   const parsedConfig = Bun.YAML.parse(configFile);
   if (!parsedConfig || typeof parsedConfig !== "object") {
     throw new Error("Invalid configuration: File must be a flat structure.");
@@ -116,6 +120,15 @@ try {
   if (errorList.length > 0) {
     throw new Error(`Invalid config: ${errorList.join(", ")}`);
   }
+  // Assign the function here
+  modifyConfig = (val: string) => {
+    if ("theme" in parsedConfig) {
+      parsedConfig.theme = val;
+    } else {
+      (parsedConfig as Record<string, unknown>)["theme"] = val;
+    }
+    fileRef.write(Bun.YAML.stringify(parsedConfig));
+  };
   // Merge the parsed config
   opts.values = {
     ...defaultArgs,

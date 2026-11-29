@@ -4,18 +4,12 @@ import {
   InputRenderable,
   InputRenderableEvents,
   SelectRenderable,
+  SelectRenderableEvents,
   type SelectOption,
 } from "@opentui/core";
-import { themes } from "./themes.js";
-import { finalOpts as args } from "./config.js";
+import { themes, theme, setTheme } from "./themes.js";
+import { modifyConfig } from "./config.js";
 import fuzzysort from "fuzzysort";
-
-const selectedTheme = themes[args.values.theme];
-if (!selectedTheme) {
-  throw new Error(`Error while attempting to use theme "${args.values.theme}"`);
-}
-
-const theme = selectedTheme;
 
 export default function createThemeSelector(
   ctx: CliRenderer,
@@ -57,6 +51,10 @@ export default function createThemeSelector(
   });
   themeSelectorInput.on(InputRenderableEvents.ENTER, () => {
     themeSelectorMenu.focus();
+  });
+  themeSelectorMenu.on(SelectRenderableEvents.ITEM_SELECTED, (val: string) => {
+    modifyConfig(val);
+    setTheme(val);
   });
   return [themeSelectorBox, themeSelectorInput, themeSelectorMenu];
 }

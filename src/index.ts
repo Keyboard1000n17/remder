@@ -220,15 +220,10 @@ import {
 import parseInput from "./parse-input.js";
 import stylize from "./stylize.js";
 import got from "got";
-import { themes } from "./themes.js";
+import { theme } from "./themes.js";
 import createThemeSelector from "./theme-selector";
 import { feature } from "bun:bundle";
 //#endregion
-
-const theme = themes[args.values.theme];
-if (!theme) {
-  throw new Error(`Error while attempting to use theme "${args.values.theme}"`);
-}
 
 let headingIndexForToc = 0;
 let detailsElementsIndex: number | null = null;

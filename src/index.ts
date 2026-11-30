@@ -505,15 +505,28 @@ keymap.registerLayer({
     // We put the functionality of closing the theme selector here because the main layer
     // gets disabled when the theme selector is open so that it doesn't interfere with input.
     {
-      name: "app.closeThemeSelector",
+      name: "app.themeSelector.close",
       run() {
         themeSelectorBox.visible = false;
         themeSelectorInput.value = "";
         focusedElement === "content" ? contentScrollBox.focus() : menu.focus();
       },
     },
+    {
+      name: "app.themeSelector.switchFocus",
+      run() {
+        if (themeSelectorMenu.focused) {
+          themeSelectorInput.focus();
+        } else {
+          themeSelectorMenu.focus();
+        }
+      },
+    },
   ],
-  bindings: [{ key: "escape", cmd: "app.closeThemeSelector" }],
+  bindings: [
+    { key: "escape", cmd: "app.themeSelector.close" },
+    { key: "tab", cmd: "app.themeSelector.switchFocus" },
+  ],
 });
 keymap.registerLayer({
   enabled: () => searchRow.hasFocusedDescendant,

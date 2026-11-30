@@ -5,10 +5,11 @@ import {
   InputRenderableEvents,
   SelectRenderable,
   SelectRenderableEvents,
+  TextRenderable,
   type SelectOption,
 } from "@opentui/core";
-import { themes, theme, setTheme } from "./themes.js";
-import { modifyConfig } from "./config.js";
+import { themes, theme, setTheme, onThemeChange } from "./themes.js";
+import { modifyConfig, finalOpts as args } from "./config.js";
 import fuzzysort from "fuzzysort";
 
 export default function createThemeSelector(
@@ -23,27 +24,48 @@ export default function createThemeSelector(
   const themeSelectorBox = new BoxRenderable(ctx, {
     width: "100%",
     maxWidth: 50,
-    height: "100%",
-    maxHeight: 40,
     visible: false,
     flexDirection: "column",
     zIndex: 2,
     position: "absolute",
     backgroundColor: theme.background.bottomBar,
     gap: 1,
+    padding: 1,
+    justifyContent: "space-between",
+    onSizeChange() {
+      themeSelectorBox.top = Math.max(
+        0,
+        Math.floor((parseInt(args.values.height) - themeSelectorBox.height) / 2),
+      );
+      themeSelectorBox.left = Math.max(
+        0,
+        Math.floor((parseInt(args.values.width) - themeSelectorBox.width) / 2),
+      );
+    },
+  });
+  onThemeChange((theme) => {
+    themeSelectorBox.backgroundColor = theme.background.bottomBar;
   });
   const themeSelectorInput = new InputRenderable(ctx, {
     width: "100%",
     visible: true,
+    placeholder: "Select theme",
   });
   const themeSelectorMenu = new SelectRenderable(ctx, {
-    minHeight: 5,
+    height: 5,
     options: themeOptions,
     showDescription: false,
     focusedBackgroundColor: "transparent",
+    zIndex: 3,
+  });
+  const themeSelectorKeys = new TextRenderable(ctx, {
+    content: "tab  Switch focus",
+    fg: "#666",
+    textAlign: "center",
   });
   themeSelectorBox.add(themeSelectorInput);
   themeSelectorBox.add(themeSelectorMenu);
+  themeSelectorBox.add(themeSelectorKeys);
   themeSelectorInput.on(InputRenderableEvents.INPUT, (input: string) => {
     themeSelectorMenu.options = fuzzysort
       .go(input, snapshot, { limit: 0 })

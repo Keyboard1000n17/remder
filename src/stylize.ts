@@ -289,11 +289,15 @@ async function renderInline(token: Token, filePath?: string, parentAlignment?: A
       const attrs = createTextAttributes(
         Object.fromEntries(getStyles().map((style) => [style, true])),
       );
-      tempChunks.push({
+      const chunk: TextChunk = {
         __isChunk: true,
         text: content,
         attributes: attrs,
         fg: parseColor(theme.foreground.default),
+      };
+      tempChunks.push(chunk);
+      onThemeChange((theme) => {
+        chunk.fg = parseColor(theme.foreground.default);
       });
     };
     for (let i = 0; i < token.children.length; i++) {
@@ -307,13 +311,18 @@ async function renderInline(token: Token, filePath?: string, parentAlignment?: A
         i++;
         const linkTextToken = token.children[i];
         if (!linkTextToken) throw new Error(`Something went wrong. This shouldn't happen.`);
-        tempChunks.push({
+        const linkTokenChunk: TextChunk = {
           __isChunk: true,
           text: linkTextToken.content,
           fg: parseColor(theme.foreground.link),
           bg: parseColor(theme.background.link),
           link: { url: linkUrl },
           attributes: createTextAttributes({ underline: true }),
+        };
+        tempChunks.push(linkTokenChunk);
+        onThemeChange((theme) => {
+          linkTokenChunk.fg = parseColor(theme.foreground.link);
+          linkTokenChunk.bg = parseColor(theme.background.link);
         });
         //#endregion
       } else if (type === "abbr_open") {
@@ -356,11 +365,16 @@ async function renderInline(token: Token, filePath?: string, parentAlignment?: A
       } else if (type === "hardbreak") {
         if (tempChunks.at(-1)) tempChunks.at(-1)!.text += "\n\n";
       } else if (type === "code_inline") {
-        tempChunks.push({
+        const codeChunk: TextChunk = {
           __isChunk: true,
           text: ` ${child.content} `,
           fg: parseColor(theme.foreground.inlineCode),
           bg: parseColor(theme.background.inlineCode),
+        };
+        tempChunks.push(codeChunk);
+        onThemeChange((theme) => {
+          codeChunk.fg = parseColor(theme.foreground.inlineCode);
+          codeChunk.bg = parseColor(theme.background.inlineCode);
         });
       } else if (type === "emoji") {
         pushText(child.content);

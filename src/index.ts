@@ -220,7 +220,7 @@ import {
 import parseInput from "./parse-input.js";
 import stylize from "./stylize.js";
 import got from "got";
-import { theme } from "./themes.js";
+import { theme, onThemeChange } from "./themes.js";
 import createThemeSelector from "./theme-selector";
 import { feature } from "bun:bundle";
 //#endregion
@@ -353,6 +353,11 @@ const menu = new SelectRenderable(renderer, {
   textColor: RGBA.fromHex("#aaa"),
   marginBottom: 1,
 });
+
+onThemeChange((theme) => {
+  menu.selectedTextColor = theme.foreground.default;
+});
+
 // This is a snapshot, and it is assigned to at the end of the async loop that follwos this
 let fuzzysortSnapshot: SnapshotKey<{ name: string; description: string; value: string }>;
 (async () => {
@@ -444,6 +449,11 @@ const searchBox = new InputRenderable(renderer, {
   textColor: parseColor(theme.foreground.default),
 });
 
+onThemeChange((theme) => {
+  searchBox.backgroundColor = parseColor(theme.background.bottomBar);
+  searchBox.textColor = parseColor(theme.foreground.default);
+});
+
 const searchRow = new BoxRenderable(renderer, {
   visible: false,
   position: "absolute",
@@ -453,13 +463,21 @@ const searchRow = new BoxRenderable(renderer, {
   backgroundColor: parseColor(theme.background.bottomBar),
   flexDirection: "row",
 });
-searchRow.add(
-  new TextRenderable(renderer, {
-    content: new StyledText([
-      { __isChunk: true, text: "/", fg: parseColor(theme.foreground.default) },
-    ]),
-  }),
-);
+
+onThemeChange((theme) => {
+  searchRow.backgroundColor = theme.background.bottomBar;
+});
+
+const precedingSlash = new TextRenderable(renderer, {
+  content: "/",
+  fg: theme.foreground.default,
+});
+
+onThemeChange((theme) => {
+  precedingSlash.fg = theme.foreground.default;
+});
+
+searchRow.add(precedingSlash);
 searchRow.add(searchBox);
 root.add(searchRow);
 
@@ -855,22 +873,36 @@ const bottomBarOpts: BoxOptions<BoxRenderable> = {
   backgroundColor: parseColor(theme.background.bottomBar),
   id: "bottomBar",
 };
+
+onThemeChange((theme) => {
+  bottomBarOpts.backgroundColor = theme.background.bottomBar;
+});
+
 const bottomBar = new BoxRenderable(renderer, bottomBarOpts);
-console.log(theme.background.bottomBarLeft);
 const bottomBarCorner = new BoxRenderable(renderer, {
   paddingLeft: 1,
   paddingRight: 1,
   backgroundColor: parseColor(theme.background.bottomBarLeft),
   columnGap: 1,
 });
-bottomBarCorner.add(
-  new TextRenderable(renderer, {
-    content: "remder",
-    fg: parseColor(theme.foreground.bottomBarLeft),
-    attributes: createTextAttributes({ bold: true }),
-  }),
-);
+
+onThemeChange((theme) => {
+  bottomBarCorner.backgroundColor = theme.background.bottomBarLeft;
+});
+
+const remderText = new TextRenderable(renderer, {
+  content: "remder",
+  attributes: createTextAttributes({ bold: true }),
+  fg: theme.foreground.bottomBarLeft,
+});
+
+onThemeChange((theme) => {
+  remderText.fg = theme.foreground.bottomBarLeft;
+});
+
+bottomBarCorner.add(remderText);
 bottomBar.add(bottomBarCorner);
+
 const pathIndicator = new TextRenderable(renderer, {
   content: args.positionals.at(-1) || "",
   attributes: createTextAttributes({ dim: true }),
@@ -945,34 +977,44 @@ const helpMenuBox = new BoxRenderable(renderer, {
   },
 });
 
+onThemeChange((theme) => {
+  helpMenuBox.backgroundColor = theme.background.bottomBar;
+});
+
 for (const section of helpSections) {
   const sectionBox = new BoxRenderable(renderer, {
     width: "100%",
     flexDirection: "column",
     gap: 0,
   });
-  sectionBox.add(
-    new TextRenderable(renderer, {
-      content: section.title,
-      height: 1,
-      fg: theme.background.bottomBarLeft,
-      attributes: createTextAttributes({ bold: true }),
-    }),
-  );
+  const sectionTitleText = new TextRenderable(renderer, {
+    content: section.title,
+    height: 1,
+    attributes: createTextAttributes({ bold: true }),
+    fg: theme.foreground.bottomBarLeft,
+  });
+
+  onThemeChange((theme) => {
+    sectionTitleText.fg = theme.foreground.bottomBarLeft;
+  });
+
+  sectionBox.add(sectionTitleText);
   for (const shortcut of section.shortcuts) {
     const row = new BoxRenderable(renderer, {
       width: "100%",
       flexDirection: "row",
       gap: 1,
     });
-    row.add(
-      new TextRenderable(renderer, {
-        content: shortcut.key,
-        width: 12,
-        height: 1,
-        fg: parseColor(theme.foreground.default),
-      }),
-    );
+    const shortcutKeyText = new TextRenderable(renderer, {
+      content: shortcut.key,
+      width: 12,
+      height: 1,
+      fg: theme.foreground.default,
+    });
+    onThemeChange((theme) => {
+      shortcutKeyText.fg = theme.foreground.default;
+    });
+    row.add(shortcutKeyText);
     row.add(
       new TextRenderable(renderer, {
         content: shortcut.description,
@@ -1006,9 +1048,6 @@ const tocMenu = new SelectRenderable(renderer, {
   padding: 1,
   width: 40,
   id: "toc-scrollbox",
-  focusedBackgroundColor: theme.background.toc,
-  textColor: theme.foreground.toc,
-  focusedTextColor: theme.foreground.toc,
   selectedTextColor: "white",
   showSelectionIndicator: false,
   options: tocMenuChildren,
@@ -1016,6 +1055,13 @@ const tocMenu = new SelectRenderable(renderer, {
   height: "100%",
   marginTop: 1,
 });
+
+onThemeChange((theme) => {
+  tocMenu.focusedBackgroundColor = theme.background.toc;
+  tocMenu.textColor = theme.foreground.toc;
+  tocMenu.focusedTextColor = theme.foreground.toc;
+});
+
 const tocBox = new BoxRenderable(renderer, {
   visible: false,
   zIndex: 10,
@@ -1030,20 +1076,18 @@ const tocBox = new BoxRenderable(renderer, {
   titleAlignment: "center",
   marginTop: 1,
 });
-tocBox.add(
-  new TextRenderable(renderer, {
-    marginBottom: 1,
-    textAlign: "center",
-    content: new StyledText([
-      {
-        __isChunk: true,
-        text: "Table of Contents",
-        fg: parseColor(theme.foreground.default),
-        attributes: TextAttributes.BOLD,
-      },
-    ]),
-  }),
-);
+const tocText = new TextRenderable(renderer, {
+  marginBottom: 1,
+  textAlign: "center",
+  attributes: TextAttributes.BOLD,
+  content: "Table of Contents",
+});
+
+onThemeChange((theme) => {
+  tocText.fg = theme.foreground.default;
+});
+
+tocBox.add(tocText);
 tocBox.add(tocMenu);
 root.add(tocBox);
 //#endregion

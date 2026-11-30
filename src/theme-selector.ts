@@ -52,9 +52,10 @@ export default function createThemeSelector(
   themeSelectorInput.on(InputRenderableEvents.ENTER, () => {
     themeSelectorMenu.focus();
   });
-  themeSelectorMenu.on(SelectRenderableEvents.ITEM_SELECTED, (val: string) => {
-    modifyConfig(val);
-    setTheme(val);
+  themeSelectorMenu.on(SelectRenderableEvents.ITEM_SELECTED, (_, option: SelectOption) => {
+    modifyConfig(option.name);
+    setTheme(option.name);
+    console.log(`Changed theme to ${option.name}`);
   });
   return [themeSelectorBox, themeSelectorInput, themeSelectorMenu];
 }

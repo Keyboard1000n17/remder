@@ -4,17 +4,7 @@ import type { Token } from "markdown-it";
 import { createTextAttributes, parseColor, StyledText, type TextChunk } from "@opentui/core";
 import { Logger } from "tslog";
 import Image from "./image-class";
-import { type Theme, type DeepRequired, themes } from "./themes.js";
-import { finalOpts as args } from "./config.js";
-
-const selectedTheme: DeepRequired<Theme> | undefined = themes[args.values.theme];
-if (!selectedTheme) {
-  throw new Error(
-    `Error while attempting to use theme "${args.values.theme}. Did you misspell the theme name?"`,
-  );
-}
-
-const theme = selectedTheme;
+import { theme, onThemeChange } from "./themes.js";
 
 type BufferedLog = {
   level: "log" | "error";

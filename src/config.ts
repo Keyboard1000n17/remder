@@ -10,6 +10,16 @@ import { parseArgs } from "node:util";
 const configDir = join(homedir(), ".config", "remder");
 const configFilePath = join(configDir, "config.yaml");
 
+type Config = {
+  debug: boolean;
+  noRenderImages: boolean;
+  noRenderHeadings: boolean;
+  theme: string;
+  printToStdout: boolean;
+  width: string;
+  height: string;
+};
+
 const args = parseArgs({
   options: {
     noRenderImages: {
@@ -88,14 +98,8 @@ const opts: {
   values: { ...defaultArgs, help: false },
 };
 
-// Initialize here so we can assign to it in a bit
-export let modifyConfig: (val: string) => void;
-
-try {
-  const fileRef = Bun.file(configFilePath);
-  const configFile = await fileRef.text();
-  const parsedConfig = Bun.YAML.parse(configFile);
-  if (!parsedConfig || typeof parsedConfig !== "object") {
+function validateConfig(config: unknown): asserts config is Config {
+  if (!config || typeof config !== "object") {
     throw new Error("Invalid configuration: File must be a flat structure.");
   }
   const errorList = [];
@@ -108,26 +112,35 @@ try {
     width: "string",
     height: "string",
   };
-  for (const [key, value] of Object.entries(parsedConfig)) {
+  for (const [key, value] of Object.entries(config)) {
     // This serves to check if the key exists and the value is the specified type
     const mapKey = optsAndValuesMap[key];
     if (!mapKey) {
       errorList.push(`${key} is not an option`);
     } else if (typeof value !== mapKey) {
-      errorList.push(`${key} should be of the type "${mapKey}"`);
+      errorList.push(`${key} should be of the type "${mapKey}" and not ${typeof value}`);
     }
   }
   if (errorList.length > 0) {
     throw new Error(`Invalid config: ${errorList.join(", ")}`);
   }
+  return;
+}
+
+// Initialize here so we can assign to it in a bit
+export let modifyConfig: (val: string) => void;
+
+try {
+  const fileRef = Bun.file(configFilePath);
+  const configFile = await fileRef.text();
+  const parsedConfig = Bun.YAML.parse(configFile);
+  validateConfig(parsedConfig);
   // Assign the function here
   modifyConfig = (val: string) => {
-    if ("theme" in parsedConfig) {
-      parsedConfig.theme = val;
-    } else {
-      (parsedConfig as Record<string, unknown>)["theme"] = val;
-    }
-    fileRef.write(Bun.YAML.stringify(parsedConfig));
+    parsedConfig.theme = val;
+    opts.values.theme = val;
+    const replacedText = configFile.replace(/^theme: .*$/m, `theme: ${val}`);
+    fileRef.write(replacedText);
   };
   // Merge the parsed config
   opts.values = {

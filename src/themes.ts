@@ -349,13 +349,26 @@ try {
 function getTheme(val: string) {
   const theme = themes[val];
   if (!theme) {
-    throw new Error(`Invalid theme; ${val}`);
+    throw new Error(`Invalid theme: ${val}`);
   }
   return theme;
 }
 
-export let theme: DeepRequired<Theme> = getTheme(finalOpts.values.theme);
-
 export function setTheme(val: string) {
   theme = getTheme(val);
+  for (const listener of listeners) {
+    listener(theme);
+  }
+}
+
+export let theme: DeepRequired<Theme> = getTheme(finalOpts.values.theme);
+
+const listeners = new Set<(theme: DeepRequired<Theme>) => void>();
+
+export function onThemeChange(listener: (theme: DeepRequired<Theme>) => void): () => void {
+  // Subscribe
+  listeners.add(listener);
+  listener(theme);
+  // Return a function that unsubscribes
+  return () => listeners.delete(listener);
 }

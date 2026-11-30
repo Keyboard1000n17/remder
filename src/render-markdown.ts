@@ -13,7 +13,7 @@ import {
 import chalk from "chalk";
 import type { ProcessedToken, HeadingObject } from "./stylize.js";
 import { finalOpts as args } from "./config.js";
-import { theme } from "./themes.js";
+import { theme, onThemeChange } from "./themes.js";
 import {
   ansiToTextToken,
   makeFigletFont,
@@ -21,7 +21,10 @@ import {
   ansiToTextChunks,
 } from "./utility-functions";
 
-const defaultTextColor = theme.foreground.default;
+let defaultTextColor: string;
+onThemeChange((theme) => {
+  defaultTextColor = theme.foreground.default;
+});
 
 const headingIndexes = [0, 0, 0, 0, 0, 0];
 export const headingsArrayForToc: {
@@ -240,20 +243,33 @@ export async function renderMarkdown(
       case "heading":
         const tokenContent: HeadingObject = token.content;
         if (args.values.noRenderHeadings) {
-          const headingColors = theme.foreground.heading;
+          let headingColors = {
+            h1: parseColor(theme.foreground.heading.h1),
+            h2: parseColor(theme.foreground.heading.h2),
+            h3: parseColor(theme.foreground.heading.h3),
+            h4: parseColor(theme.foreground.heading.h4),
+            h5: parseColor(theme.foreground.heading.h5),
+            h6: parseColor(theme.foreground.heading.h6),
+          };
+          onThemeChange((theme) => {
+            headingColors = {
+              h1: parseColor(theme.foreground.heading.h1),
+              h2: parseColor(theme.foreground.heading.h2),
+              h3: parseColor(theme.foreground.heading.h3),
+              h4: parseColor(theme.foreground.heading.h4),
+              h5: parseColor(theme.foreground.heading.h5),
+              h6: parseColor(theme.foreground.heading.h6),
+            };
+          });
+          const createHeading = (level: keyof typeof headingColors) => (str: string) =>
+            new StyledText([{ __isChunk: true, text: str, fg: headingColors[level] }]);
           const colorMap: Record<number, (str: string) => StyledText> = {
-            1: (str: string) =>
-              new StyledText([{ __isChunk: true, text: str, fg: parseColor(headingColors.h1) }]),
-            2: (str: string) =>
-              new StyledText([{ __isChunk: true, text: str, fg: parseColor(headingColors.h2) }]),
-            3: (str: string) =>
-              new StyledText([{ __isChunk: true, text: str, fg: parseColor(headingColors.h3) }]),
-            4: (str: string) =>
-              new StyledText([{ __isChunk: true, text: str, fg: parseColor(headingColors.h4) }]),
-            5: (str: string) =>
-              new StyledText([{ __isChunk: true, text: str, fg: parseColor(headingColors.h5) }]),
-            6: (str: string) =>
-              new StyledText([{ __isChunk: true, text: str, fg: parseColor(headingColors.h6) }]),
+            1: createHeading("h1"),
+            2: createHeading("h2"),
+            3: createHeading("h3"),
+            4: createHeading("h4"),
+            5: createHeading("h5"),
+            6: createHeading("h6"),
           };
           const str = colorMap[tokenContent.level]!(
             "#".repeat(tokenContent.level) + " " + tokenContent.text,
@@ -500,6 +516,9 @@ export async function renderMarkdown(
           flexShrink: 0,
           flexGrow: 0,
           alignSelf: "flex-start",
+        });
+        onThemeChange((theme) => {
+          box.backgroundColor = theme.background.codeBlock;
         });
         box.add(
           new TextRenderable(ctx, {

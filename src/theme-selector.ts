@@ -55,6 +55,7 @@ export default function createThemeSelector(
     height: 5,
     options: themeOptions,
     showDescription: false,
+    showScrollIndicator: true,
     focusedBackgroundColor: "transparent",
     zIndex: 3,
   });

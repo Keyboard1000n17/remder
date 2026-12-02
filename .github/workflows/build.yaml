@@ -37,11 +37,11 @@ jobs:
       - name: Checksums
         working-directory: dist
         run: |
-        pwd
-        ls -lah
-        sha256sum * > checksums.txt
-        ls -lah checksums.txt
-        cat checksums.txt
+          pwd
+          ls -lah
+          sha256sum * > checksums.txt
+          ls -lah checksums.txt
+          cat checksums.txt
 
       - uses: actions/upload-artifact@v7
         with:

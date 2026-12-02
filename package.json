@@ -13,6 +13,7 @@
     "cli"
   ],
   "devDependencies": {
+    "@opentui/core": "0.9.12",
     "@types/bun": "^1.4.5",
     "@types/markdown-it-emoji": "^3.0.1",
     "@types/node": "^26.6.11"
@@ -21,7 +22,6 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "@opentui/core": "^0.9.12",
     "@opentui/keymap": "^0.9.12",
     "@resvg/resvg-js": "^2.6.2",
     "@types/figlet": "^1.12.0",

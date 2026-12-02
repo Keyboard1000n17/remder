@@ -1,4 +1,12 @@
-const targets = ["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64", "windows-x64"] as const;
+const targets = [
+  "darwin-arm64",
+  "darwin-x64",
+  "linux-arm64",
+  "linux-arm64-musl",
+  "linux-x64",
+  "linux-x64-musl",
+  "windows-x64",
+] as const;
 
 for (const target of targets) {
   console.log(`Building ${target}...`);
@@ -18,6 +26,11 @@ for (const target of targets) {
     optimize: {
       bytecode: true,
     },
+    ...(target.includes("linux") && {
+      define: {
+        "process.env.OPENTUI_LIBC": JSON.stringify(target.includes("musl") ? "musl" : "glibc"),
+      },
+    }),
   });
   if (!result.success) {
     console.error(result.logs);

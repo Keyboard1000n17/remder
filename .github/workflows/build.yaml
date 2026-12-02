@@ -36,7 +36,18 @@ jobs:
 
       - name: Checksums
         working-directory: dist
-        run: sha256sum * > checksums.txt
+        run: |
+        pwd
+        ls -lah
+        sha256sum * > checksums.txt
+        ls -lah checksums.txt
+        cat checksums.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: checksums.txt
+          path: dist/checksums.txt
+          if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
         with:

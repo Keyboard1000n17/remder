@@ -68,11 +68,16 @@ const AlertTypesSchema = z.toZod<AlertTypes>()(
   }),
 );
 
+type ForegroundParameters = Simplify<CommonThemeParameters & { codeBlockHeader?: string }>;
+type BackgroundParameters = Simplify<
+  CommonThemeParameters & { codeBlock?: string; detailsElement?: string }
+>;
+
 export type Theme = {
   name: string;
   type: "light" | "dark";
-  foreground?: Simplify<CommonThemeParameters & { codeBlockHeader?: string }>;
-  background?: Simplify<CommonThemeParameters & { codeBlock?: string; detailsElement?: string }>;
+  foreground?: ForegroundParameters;
+  background?: BackgroundParameters;
   alerts?: {
     borderCharacter?: string;
     borderCharacterColor?: AlertTypes;
@@ -86,7 +91,7 @@ const ThemeSchema = z
       name: z.string(),
       type: z.literal(["light", "dark"]),
       foreground: z
-        .toZod<Simplify<CommonThemeParameters & { codeBlockHeader?: string }>>()(
+        .toZod<ForegroundParameters>()(
           z.strictObject({
             ...CommonThemeParametersSchema.shape,
             codeBlockHeader: z.string().optional(),
@@ -94,7 +99,7 @@ const ThemeSchema = z
         )
         .optional(),
       background: z
-        .toZod<Simplify<CommonThemeParameters & { codeBlock?: string; detailsElement?: string }>>()(
+        .toZod<BackgroundParameters>()(
           z.strictObject({
             ...CommonThemeParametersSchema.shape,
             codeBlock: z.string().optional(),

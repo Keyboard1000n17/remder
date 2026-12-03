@@ -229,24 +229,68 @@ If you want to set multiple flags at once:
 
 ## Configuration
 
-remder doesn't have an option for a configuration. There's not much to customize, so you can instead
-set an alias for options you use frequently. For example, if you use the `--disable-images` (or
-`-i`) flag frequently, you can set an alias in your shell configuration file as given here.
+remder supports using a configuration file at `~/.config/remder/config.yaml`.
 
-```bash
-# bash or zsh
-alias rmder="remder -i"
+- On Linux, this maps to `/home/<user>/remder/config.yaml`.
+- On macOS, this maps to `/Users/<user>/remder/config.yaml`.
+- On Windows, this maps to `C:\Users\<user>\remder\config.yaml`.
+
+The configuration options along with their defaults is given below.
+
+```yaml
+debug: false
+noRenderImages: false
+noRenderHeadings: false
+theme: Dark
+printToStdout: false
+width: _ # Must be a number, by default it is the width of the terminal
+height: _ # Must be a number, by default it is the height of the terminal
 ```
 
-```fish
-# fish
-alias rmder "remder -i"
-```
+## Themes
 
-```powershell
-# powershell
-function rmder { remder -i }
+remder supports themes, stored at `~/.config/remder/themes/`. The theme options are documented
+below.
+
+<!--prettier-ignore-start-->
+```yaml
+name: "Dark"                 # The name of the theme
+type: "dark"                 # Is the theme for light mode or dark mode?
+foreground:                  # Foreground options
+  default: "#fff"            # Default text color
+  link: "#8af"               # Foreground color for links
+  inlineCode: "#fff"         # Foreground color for inline code
+  toc: "#fff"                # Foreground color in the Table of Contents
+  bottomBar: "#fff"          # Default foreground color for the bottom bar
+  bottomBarLeft: "#fff"      # The color for the `remder` text at the start of the bottom bar
+  codeBlockHeader: "#fff"    # The foreground color of the code block header that specfies the language
+  tasklist: "#fff"           # The foreground color of the task list checkmark
+  heading:                   # Heading foreground colors
+    h1: "#ffa50a"         
+    h2: "#eeee00"
+    h3: "#0acadd"
+    h4: "#ffa5a5"
+    h5: "#22ff22"
+    h6: "#aaaaaa"
+background:                  # Background options
+  default: "transparent"     # The default background color used for most dialogs
+  link: "transparent"        # Background color for links
+  toc: "transparent"         # Table of Contents background color
+  codeBlock: "#222"          # Background color for code blocks
+  inlineCode: "#222"         # Background color for inline code
+  bottomBar: "#282828"       # Background color for the bottom bar
+  bottomBarLeft: "#089916"   # Background color for the `remder` text at the start of the bottom bar
+  tasklist: "#808080"        # Background color for the task list checkmark
+  detailsElement: "#333"     # Background color for the details element summary
+  heading:                   # Heading background colors
+    h1: "transparent"
+    h2: "transparent"
+    h3: "transparent"
+    h4: "transparent"
+    h5: "transparent"
+    h6: "transparent"
 ```
+<!--prettier-ignore-end-->
 
 <!--prettier-ignore-start-->
 > [!CAUTION]
@@ -265,7 +309,7 @@ function rmder { remder -i }
 <!---->
 <!-- |      Feature       | remder        | glow          | leaf          | md-tui        | -->
 <!-- | :----------------: | ------------- | ------------- | ------------- | ------------- | -->
-<!-- |       Themes       | Not available | Available     | Available     | Available     | -->
+<!-- |       Themes       | Available     | Available     | Available     | Available     | -->
 <!-- | ASCII art headings | Available     | Not available | Not available | Not available | -->
 <!-- | Images by default  | Available     | Not available | Not available | Not available | -->
 <!-- TODO: this thing will take a while. there's lots of competitors.-->

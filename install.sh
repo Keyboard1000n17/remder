@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-VERSION="${1:-latest}"
+VERSION="${VERSION:-latest}"
 INSTALL_DIR="${INSTALL_DIR:-$HOME/.local/bin}"
 OS=$(uname -s)
 ARCH=$(uname -m)
@@ -53,7 +53,7 @@ fi
 
 case " $* " in
 *" --test "*)
-	echo "$ASSET"; exit
+	echo "$URL"; exit
 	;;
 esac
 
@@ -64,4 +64,5 @@ echo "Downloading $ASSET..."
 curl -fSL "$URL" -o "$TMPFILE"
 chmod +x "$TMPFILE"
 mv "$TMPFILE" "$INSTALL_DIR/remder"
+
 echo "remder installed to $INSTALL_DIR/remder"

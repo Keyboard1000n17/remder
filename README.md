@@ -292,16 +292,6 @@ background:                  # Background options
 ```
 <!--prettier-ignore-end-->
 
-<!--prettier-ignore-start-->
-> [!CAUTION]
-> Do not set the alias name to `remder`! Doing so results in a recursion
-> loop that may **cause your shell to freeze and hang**.
-
-> [!TIP]
-> You can however set the alias name to anything you like, even as short
-> as one letter, like `r`!
-<!--prettier-ignore-end-->
-
 <!-- # Comparison to other TUIs -->
 <!---->
 <!-- Now you might be wondering: why use this when there are other markdown TUIs? -->

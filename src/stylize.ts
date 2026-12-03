@@ -1,9 +1,10 @@
 import Chalk from "chalk";
 import * as Shiki from "shiki";
 import type { Token } from "markdown-it";
-import { createTextAttributes, RGBA, StyledText, type TextChunk } from "@opentui/core";
+import { createTextAttributes, parseColor, StyledText, type TextChunk } from "@opentui/core";
 import { Logger } from "tslog";
 import Image from "./image-class";
+import { theme, onThemeChange } from "./themes.js";
 
 type BufferedLog = {
   level: "log" | "error";
@@ -288,10 +289,15 @@ async function renderInline(token: Token, filePath?: string, parentAlignment?: A
       const attrs = createTextAttributes(
         Object.fromEntries(getStyles().map((style) => [style, true])),
       );
-      tempChunks.push({
+      const chunk: TextChunk = {
         __isChunk: true,
         text: content,
         attributes: attrs,
+        fg: parseColor(theme.foreground.default),
+      };
+      tempChunks.push(chunk);
+      onThemeChange((theme) => {
+        chunk.fg = parseColor(theme.foreground.default);
       });
     };
     for (let i = 0; i < token.children.length; i++) {
@@ -305,12 +311,18 @@ async function renderInline(token: Token, filePath?: string, parentAlignment?: A
         i++;
         const linkTextToken = token.children[i];
         if (!linkTextToken) throw new Error(`Something went wrong. This shouldn't happen.`);
-        tempChunks.push({
+        const linkTokenChunk: TextChunk = {
           __isChunk: true,
           text: linkTextToken.content,
-          fg: RGBA.fromHex("#8af"),
+          fg: parseColor(theme.foreground.link),
+          bg: parseColor(theme.background.link),
           link: { url: linkUrl },
           attributes: createTextAttributes({ underline: true }),
+        };
+        tempChunks.push(linkTokenChunk);
+        onThemeChange((theme) => {
+          linkTokenChunk.fg = parseColor(theme.foreground.link);
+          linkTokenChunk.bg = parseColor(theme.background.link);
         });
         //#endregion
       } else if (type === "abbr_open") {
@@ -353,10 +365,16 @@ async function renderInline(token: Token, filePath?: string, parentAlignment?: A
       } else if (type === "hardbreak") {
         if (tempChunks.at(-1)) tempChunks.at(-1)!.text += "\n\n";
       } else if (type === "code_inline") {
-        tempChunks.push({
+        const codeChunk: TextChunk = {
           __isChunk: true,
           text: ` ${child.content} `,
-          bg: RGBA.fromHex("#808080"),
+          fg: parseColor(theme.foreground.inlineCode),
+          bg: parseColor(theme.background.inlineCode),
+        };
+        tempChunks.push(codeChunk);
+        onThemeChange((theme) => {
+          codeChunk.fg = parseColor(theme.foreground.inlineCode);
+          codeChunk.bg = parseColor(theme.background.inlineCode);
         });
       } else if (type === "emoji") {
         pushText(child.content);
@@ -371,6 +389,7 @@ async function renderInline(token: Token, filePath?: string, parentAlignment?: A
   if (tempChunks.length > 0) {
     styled.push({
       type: "text",
+      // This uses the spread operator to create a shallow clone because flushing this array makes content = []
       content: new StyledText([...tempChunks]),
       properties: textAlignment ? { textAlign: textAlignment } : {},
     });
@@ -695,7 +714,6 @@ export default async function stylize(
   filePath: string,
   parentAlignment?: Alignment,
 ): Promise<ProcessedToken[]> {
-  // input is an array returned by `parse()` in `parse - input.js`
   const output = [];
   let index = 0;
 

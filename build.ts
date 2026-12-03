@@ -2,7 +2,9 @@ const targets = [
   "darwin-arm64",
   "darwin-x64",
   "linux-arm64",
+  "linux-arm64-musl",
   "linux-x64",
+  "linux-x64-musl",
   "windows-x64",
 ] as const;
 
@@ -21,6 +23,14 @@ for (const target of targets) {
     bytecode: true,
     format: "esm",
     features: target.includes("windows") ? ["WINDOWS_CONSOLE"] : [],
+    optimize: {
+      bytecode: true,
+    },
+    ...(target.includes("linux") && {
+      define: {
+        "process.env.OPENTUI_LIBC": JSON.stringify(target.includes("musl") ? "musl" : "glibc"),
+      },
+    }),
   });
   if (!result.success) {
     console.error(result.logs);
@@ -28,4 +38,4 @@ for (const target of targets) {
   }
 }
 
-export {};
+export { };

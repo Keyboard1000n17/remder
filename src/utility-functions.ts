@@ -12,11 +12,23 @@ import {
   TextRenderable,
   createTextAttributes,
   BoxRenderable,
+  parseColor,
 } from "@opentui/core";
 import chalk from "chalk";
 import type { FontName } from "figlet";
 import { type ProcessedToken } from "./stylize";
 import { createColorPalette, parseAnsiSequences } from "ansi-sequence-parser";
+import { finalOpts as args } from "./config.js";
+import { type DeepRequired, type Theme, themes } from "./themes.js";
+
+const selectedTheme: DeepRequired<Theme> | undefined = themes[args.values.theme];
+if (!selectedTheme) {
+  throw new Error(
+    `Error while attempting to use theme "${args.values.theme}. Did you misspell the theme name?"`,
+  );
+}
+
+const theme = selectedTheme;
 
 /* self-explanatory function. it just aligns text in the terminal. this is used
  * for the --print-to-stdout option, not the interactive mode.
@@ -114,17 +126,15 @@ export async function makeFigletFont(
     6: "Calvin S Modified",
   };
   if (ctx) {
-    const textRenderables = text.split("").map(
-      (char) =>
-        new TextRenderable(ctx, {
-          content: figlet
-            .textSync(char, {
-              font: fontsList[level],
-            })
-            .replace(/^[^\S\r\n]*\r?\n/, "")
-            .replace(/[^\S\r\n]*\r?\n$/, ""),
-        }),
-    );
+    const textRenderables = text.split("").map((char) => {
+      const text = figlet.textSync(char, {
+        font: fontsList[level],
+      });
+      return new TextRenderable(ctx, {
+        fg: theme.foreground.default,
+        content: level === 1 ? text.trimEnd() : text,
+      });
+    });
     const box = new BoxRenderable(ctx, {
       flexDirection: "row",
       flexWrap: "wrap",
@@ -141,6 +151,7 @@ export async function makeFigletFont(
         width: parseInt(termWidth),
         whitespaceBreak: true,
       })
+      .trimEnd()
       .split(/\r?\n\r?\n/)
       .map((line) => alignText(line, align, termWidth))
       .join("\n\n");
@@ -168,7 +179,8 @@ export function makeTaskList(item: ProcessedToken) {
               chunks.unshift({
                 __isChunk: true,
                 text: startsWith?.[0].trim().toLowerCase() === "[x]" ? " \uf00c " : "   ",
-                bg: RGBA.fromHex("#808080"),
+                fg: RGBA.fromHex(theme.foreground.tasklist),
+                bg: RGBA.fromHex(theme.background.tasklist),
               });
             }
             content.push({
@@ -264,4 +276,21 @@ export function ansiToTextToken(text: string, ctx: RenderContext, id?: string) {
     wrapMode: "word",
   });
   return textToken;
+}
+
+/*
+ * This function returns a ChalkInstance that will color a string using the specified foreground
+ * and background colors by parsing those colors using OpenTUI's parseColor, and using chalk.rgb
+ * and chalk.bgRgb to color the string.
+ * */
+export function colorStringsToChalkInstance(fg: string, bg: string) {
+  const parsedColorFg = parseColor(fg);
+  return (str: string) => {
+    let instance = chalk.rgb(parsedColorFg.r, parsedColorFg.g, parsedColorFg.b);
+    if (bg !== "transparent") {
+      const parsedColorBg = parseColor(bg);
+      instance = instance.bgRgb(parsedColorBg.r, parsedColorBg.g, parsedColorBg.b);
+    }
+    return instance(str);
+  };
 }

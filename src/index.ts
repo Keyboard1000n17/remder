@@ -1,49 +1,6 @@
 const initTime = performance.now();
 
-//#region args
-import { parseArgs } from "node:util";
-
-const args = parseArgs({
-  options: {
-    noRenderImages: {
-      type: "boolean",
-      default: false,
-      short: "i",
-    },
-    noRenderHeadings: {
-      type: "boolean",
-      default: false,
-      short: "H",
-    },
-    width: {
-      type: "string",
-      default: process.stdout.columns?.toString() || "80",
-      short: "w",
-    },
-    height: {
-      type: "string",
-      default: process.stdout.rows?.toString() || "25",
-      short: "y",
-    },
-    printToStdout: {
-      type: "boolean",
-      default: false,
-      short: "o",
-    },
-    debug: {
-      type: "boolean",
-      default: false,
-      short: "d",
-    },
-    help: {
-      type: "boolean",
-      default: false,
-      short: "h",
-    },
-  },
-  allowPositionals: true,
-});
-//#endregion
+import { finalOpts as args } from "./config";
 
 //#region help
 if (args.values.help) {
@@ -234,8 +191,6 @@ if (args.values.printToStdout) {
 import { flushLogBuffer } from "./stylize";
 import {
   createCliRenderer,
-  Box,
-  Text,
   RGBA,
   createTextAttributes,
   StyledText,
@@ -248,9 +203,11 @@ import {
   type SelectOption,
   InputRenderable,
   InputRenderableEvents,
+  parseColor,
+  TextAttributes,
 } from "@opentui/core";
 import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui";
-import fuzzysort from "fuzzysort";
+import fuzzysort, { type SnapshotKey } from "fuzzysort";
 import { stat, glob } from "node:fs/promises";
 import { openSync } from "node:fs";
 import { makeFigletFont } from "./utility-functions";
@@ -263,6 +220,8 @@ import {
 import parseInput from "./parse-input.js";
 import stylize from "./stylize.js";
 import got from "got";
+import { theme, onThemeChange } from "./themes.js";
+import createThemeSelector from "./theme-selector";
 import { feature } from "bun:bundle";
 //#endregion
 
@@ -271,21 +230,21 @@ let detailsElementsIndex: number | null = null;
 
 //#region handle stdin
 /*
- *  NOTE: chatgpt generated this part of the code, i can not be bothered to deal
- * with a bug in bun that has a pr waiting since june 12 2026
+ *  NOTE: ChatGPT generated this part of the code, I can not be bothered to deal
+ * with a bug in bun that has a pr waiting since June 12 2026
  * (oven-sh/bun#32153) (https://github.com/oven-sh/bun/pull/32153).
  *
- * what this code does is it checks if stdin is a tty. if stdin is a tty at the
- * time of checking, the opentui renderer takes the normal stdin as input. but if
- * it isn't a tty, that means that some input is being piped into the program. in
+ * What this code does is it checks if stdin is a TTY. If stdin is a TTY at the
+ * time of checking, the OpenTUI renderer takes the normal stdin as input. But if
+ * it isn't a TTY, that means that some input is being piped into the program. in
  * that case, two things can happen:
- * 1. if the os is windows, then we import the ffi module to open a new input stream
- *    that bun will consider a tty
- * 2. if the os is not windows, we assume it is a sort of unix implementation and open
+ * 1. If the OS is Windows, then we import the FFI module to open a new input stream
+ *    that bun will consider a TTY
+ * 2. If the OS is not Windows, we assume it is a sort of Unix implementation and open
  *    an input stream on /dev/tty/
  *
- * the rest of the comments in this block are from chatgpt, and i wrote this comment
- * so i don't forget what it does.
+ * The rest of the comments in this block are from ChatGPT, and i wrote this comment
+ * so I don't forget what it does.
  * */
 
 const stdinWasTTY = process.stdin.isTTY;
@@ -310,7 +269,7 @@ terminalInput.setRawMode?.(true);
 terminalInput.resume();
 //#endregion
 
-const renderer = await createCliRenderer({
+export const renderer = await createCliRenderer({
   exitOnCtrlC: true,
   width: parseInt(args.values.width),
   height: parseInt(args.values.height),
@@ -389,10 +348,18 @@ const menu = new SelectRenderable(renderer, {
   id: "menu",
   focusedBackgroundColor: "transparent",
   selectedBackgroundColor: "transparent",
-  selectedTextColor: RGBA.fromHex("#fff"),
+  selectedTextColor: RGBA.fromHex(theme.foreground.default),
   focusedTextColor: RGBA.fromHex("#aaa"),
   textColor: RGBA.fromHex("#aaa"),
+  marginBottom: 1,
 });
+
+onThemeChange((theme) => {
+  menu.selectedTextColor = theme.foreground.default;
+});
+
+// This is a snapshot, and it is assigned to at the end of the async loop that follwos this
+let fuzzysortSnapshot: SnapshotKey<{ name: string; description: string; value: string }>;
 (async () => {
   for await (const file of glob("**/*.md", {})) {
     let birthTime = "";
@@ -410,9 +377,10 @@ const menu = new SelectRenderable(renderer, {
     optionsArray.push(option);
     menu.requestRender();
   }
+  fuzzysortSnapshot = fuzzysort.snapshot(optionsArray, { key: "value" });
 })();
 homeRenderable.add(menu);
-const fuzzysortSnapshot = fuzzysort.snapshot(optionsArray, { key: "value" });
+
 menu.on(SelectRenderableEvents.ITEM_SELECTED, async (_, opt: SelectOption) => {
   resetDocumentState();
   contentScrollBox.getChildren().forEach((child) => contentScrollBox.remove(child));
@@ -434,14 +402,7 @@ menu.on(SelectRenderableEvents.ITEM_SELECTED, async (_, opt: SelectOption) => {
     const content = await Bun.file(opt.value).text();
     const rendered = await stylize(parseInput(content), opt.value);
     (
-      await renderMarkdown(
-        rendered,
-        renderer,
-        languageToNerdFontIconMap,
-        args.values.noRenderHeadings,
-        args.values.noRenderImages,
-        args.values.width,
-      )
+      await renderMarkdown(rendered, renderer, languageToNerdFontIconMap, args.values.width)
     ).forEach((renderable) => contentScrollBox.add(renderable));
     if (tocBox) {
       root.remove(tocBox);
@@ -484,8 +445,13 @@ const contentScrollBox = new ScrollBoxRenderable(renderer, contentScrollBoxOpts)
 
 const searchBox = new InputRenderable(renderer, {
   flexGrow: 1,
-  backgroundColor: "transparent",
-  textColor: RGBA.fromHex("#fff"),
+  backgroundColor: parseColor(theme.background.bottomBar),
+  textColor: parseColor(theme.foreground.default),
+});
+
+onThemeChange((theme) => {
+  searchBox.backgroundColor = parseColor(theme.background.bottomBar);
+  searchBox.textColor = parseColor(theme.foreground.default);
 });
 
 const searchRow = new BoxRenderable(renderer, {
@@ -494,37 +460,93 @@ const searchRow = new BoxRenderable(renderer, {
   bottom: 0,
   left: 0,
   width: "100%",
-  backgroundColor: "#888",
+  backgroundColor: parseColor(theme.background.bottomBar),
   flexDirection: "row",
 });
-searchRow.add(
-  new TextRenderable(renderer, {
-    content: new StyledText([{ __isChunk: true, text: "/", fg: RGBA.fromHex("#fff") }]),
-  }),
-);
+
+onThemeChange((theme) => {
+  searchRow.backgroundColor = theme.background.bottomBar;
+});
+
+const precedingSlash = new TextRenderable(renderer, {
+  content: "/",
+  fg: theme.foreground.default,
+});
+
+onThemeChange((theme) => {
+  precedingSlash.fg = theme.foreground.default;
+});
+
+searchRow.add(precedingSlash);
 searchRow.add(searchBox);
 root.add(searchRow);
 
 searchBox.on(InputRenderableEvents.INPUT, (val: string) => {
-  const results = fuzzysort
-    .go(val, fuzzysortSnapshot, { limit: Infinity })
-    .map((result) => result.obj);
+  const results = fuzzysort.go(val, fuzzysortSnapshot, { limit: 0 }).map((result) => result.obj);
   menu.options = results;
   noFilesFoundText.visible = results.length === 0;
 });
 searchBox.on(InputRenderableEvents.ENTER, (val: string) => {
   searchRow.visible = false;
   bottomBar.visible = true;
-  const results = fuzzysort
-    .go(val, fuzzysortSnapshot, { limit: Infinity })
-    .map((result) => result.obj);
+  const results = fuzzysort.go(val, fuzzysortSnapshot, { limit: 0 }).map((result) => result.obj);
   menu.options = results;
   menu.focus();
   noFilesFoundText.visible = results.length === 0;
 });
 
+const [themeSelectorBox, themeSelectorInput, themeSelectorMenu] = createThemeSelector(renderer);
+root.add(themeSelectorBox);
+
 const keymap = createDefaultOpenTuiKeymap(renderer);
 keymap.registerLayer({
+  enabled: () => themeSelectorBox.hasFocusedDescendant,
+  commands: [
+    // We put the functionality of closing the theme selector here because the main layer
+    // gets disabled when the theme selector is open so that it doesn't interfere with input.
+    {
+      name: "app.themeSelector.close",
+      run() {
+        themeSelectorBox.visible = false;
+        themeSelectorInput.value = "";
+        focusedElement === "content" ? contentScrollBox.focus() : menu.focus();
+      },
+    },
+    {
+      name: "app.themeSelector.switchFocus",
+      run() {
+        if (themeSelectorMenu.focused) {
+          themeSelectorInput.focus();
+        } else {
+          themeSelectorMenu.focus();
+        }
+      },
+    },
+  ],
+  bindings: [
+    { key: "escape", cmd: "app.themeSelector.close" },
+    { key: "tab", cmd: "app.themeSelector.switchFocus" },
+  ],
+});
+keymap.registerLayer({
+  enabled: () => searchRow.hasFocusedDescendant,
+  commands: [
+    // Like we did for the theme selector, we put the functionality for closing the search box
+    // here because the main layer gets disabled when it is open so that it doesn't interfere with input.
+    {
+      name: "app.closeSearchBox",
+      run() {
+        searchRow.visible = false;
+        searchBox.value = "";
+        focusedElement === "content" ? contentScrollBox.focus() : menu.focus();
+        bottomBar.visible = true;
+      },
+    },
+  ],
+  bindings: [{ key: "escape", cmd: "app.closeSearchBox" }],
+});
+keymap.registerLayer({
+  enabled: () => !themeSelectorInput.focused && !themeSelectorMenu.focused && !searchBox.focused,
   commands: [
     //#region quit
     {
@@ -693,11 +715,11 @@ keymap.registerLayer({
     //#endregion
     //#region fuzzy search files
     {
-      name: "menu.fuzzySearch",
+      name: "menu.openSearchBox",
       run() {
-        searchRow.visible = !searchRow.visible;
-        if (searchRow.visible) searchBox.focus();
-        bottomBar.visible = !bottomBar.visible;
+        searchRow.visible = true;
+        searchBox.focus();
+        bottomBar.visible = false;
       },
     },
     //#endregion
@@ -761,6 +783,15 @@ keymap.registerLayer({
       },
     },
     //#endregion
+    //#region open theme selector
+    {
+      name: "app.openThemeSelector",
+      run() {
+        themeSelectorBox.visible = true;
+        themeSelectorInput.focus();
+      },
+    },
+    //#endregion
   ],
   bindings: [
     { key: "q", cmd: "app.quit" },
@@ -775,6 +806,7 @@ keymap.registerLayer({
     { key: "shift+k", cmd: "content.prevHeading" },
     { key: "shift+j", cmd: "content.nextHeading" },
     { key: "shift+t", cmd: "app.toc" },
+    { key: "t", cmd: "app.openThemeSelector" },
     { key: "g", cmd: "content.goToTop" },
     { key: "shift+g", cmd: "content.goToBottom" },
     { key: "d", cmd: "content.goHalfPageDown" },
@@ -782,7 +814,7 @@ keymap.registerLayer({
     { key: "b", cmd: "content.goFullPageUp" },
     { key: "f", cmd: "content.goFullPageDown" },
     { key: "escape", cmd: "app.goToFileMenu" },
-    { key: "/", cmd: "menu.fuzzySearch" },
+    { key: "/", cmd: "menu.openSearchBox" },
   ],
 });
 
@@ -807,8 +839,6 @@ if (args.positionals.length > 0) {
     tokens,
     renderer,
     languageToNerdFontIconMap,
-    args.values.noRenderHeadings,
-    args.values.noRenderImages,
     args.values.width,
   );
   renderables.forEach((renderable) => {
@@ -831,8 +861,6 @@ if (args.positionals.length > 0) {
       tokens,
       renderer,
       languageToNerdFontIconMap,
-      args.values.noRenderHeadings,
-      args.values.noRenderImages,
       args.values.width,
     );
     renderables.forEach((renderable) => contentScrollBox.add(renderable));
@@ -855,24 +883,39 @@ const bottomBarOpts: BoxOptions<BoxRenderable> = {
   position: "absolute",
   bottom: 0,
   left: 0,
-  backgroundColor: "#282828",
+  backgroundColor: parseColor(theme.background.bottomBar),
   id: "bottomBar",
 };
+
+onThemeChange((theme) => {
+  bottomBarOpts.backgroundColor = theme.background.bottomBar;
+});
+
 const bottomBar = new BoxRenderable(renderer, bottomBarOpts);
-bottomBar.add(
-  Box(
-    {
-      paddingLeft: 1,
-      paddingRight: 1,
-      backgroundColor: RGBA.fromHex("#089916"),
-      columnGap: 1,
-    },
-    Text({
-      content: "remder",
-      attributes: createTextAttributes({ bold: true }),
-    }),
-  ),
-);
+const bottomBarCorner = new BoxRenderable(renderer, {
+  paddingLeft: 1,
+  paddingRight: 1,
+  backgroundColor: parseColor(theme.background.bottomBarLeft),
+  columnGap: 1,
+});
+
+onThemeChange((theme) => {
+  bottomBarCorner.backgroundColor = theme.background.bottomBarLeft;
+});
+
+const remderText = new TextRenderable(renderer, {
+  content: "remder",
+  attributes: createTextAttributes({ bold: true }),
+  fg: theme.foreground.bottomBarLeft,
+});
+
+onThemeChange((theme) => {
+  remderText.fg = theme.foreground.bottomBarLeft;
+});
+
+bottomBarCorner.add(remderText);
+bottomBar.add(bottomBarCorner);
+
 const pathIndicator = new TextRenderable(renderer, {
   content: args.positionals.at(-1) || "",
   attributes: createTextAttributes({ dim: true }),
@@ -880,7 +923,7 @@ const pathIndicator = new TextRenderable(renderer, {
 });
 bottomBar.add(pathIndicator);
 bottomBar.add(
-  Text({
+  new TextRenderable(renderer, {
     content: "? - Help",
     alignSelf: "flex-end",
     marginLeft: "auto",
@@ -936,7 +979,7 @@ const helpMenuBox = new BoxRenderable(renderer, {
   title: "Help",
   titleAlignment: "center",
   titleColor: "white",
-  backgroundColor: RGBA.fromHex("#282828"),
+  backgroundColor: parseColor(theme.background.bottomBar),
   borderColor: RGBA.fromHex("#444444"),
   id: "helpMenu",
   visible: false,
@@ -947,36 +990,46 @@ const helpMenuBox = new BoxRenderable(renderer, {
   },
 });
 
+onThemeChange((theme) => {
+  helpMenuBox.backgroundColor = theme.background.bottomBar;
+});
+
 for (const section of helpSections) {
   const sectionBox = new BoxRenderable(renderer, {
     width: "100%",
     flexDirection: "column",
     gap: 0,
   });
-  sectionBox.add(
-    Text({
-      content: section.title,
-      height: 1,
-      fg: RGBA.fromHex("#089916"),
-      attributes: createTextAttributes({ bold: true }),
-    }),
-  );
+  const sectionTitleText = new TextRenderable(renderer, {
+    content: section.title,
+    height: 1,
+    attributes: createTextAttributes({ bold: true }),
+    fg: theme.foreground.bottomBarLeft,
+  });
+
+  onThemeChange((theme) => {
+    sectionTitleText.fg = theme.foreground.bottomBarLeft;
+  });
+
+  sectionBox.add(sectionTitleText);
   for (const shortcut of section.shortcuts) {
     const row = new BoxRenderable(renderer, {
       width: "100%",
       flexDirection: "row",
       gap: 1,
     });
+    const shortcutKeyText = new TextRenderable(renderer, {
+      content: shortcut.key,
+      width: 12,
+      height: 1,
+      fg: theme.foreground.default,
+    });
+    onThemeChange((theme) => {
+      shortcutKeyText.fg = theme.foreground.default;
+    });
+    row.add(shortcutKeyText);
     row.add(
-      Text({
-        content: shortcut.key,
-        width: 12,
-        height: 1,
-        fg: RGBA.fromHex("#ffffff"),
-      }),
-    );
-    row.add(
-      Text({
+      new TextRenderable(renderer, {
         content: shortcut.description,
         flexGrow: 1,
         height: 1,
@@ -1008,9 +1061,6 @@ const tocMenu = new SelectRenderable(renderer, {
   padding: 1,
   width: 40,
   id: "toc-scrollbox",
-  focusedBackgroundColor: RGBA.fromInts(8, 153, 22, 0.2),
-  textColor: RGBA.fromInts(208, 208, 208),
-  focusedTextColor: RGBA.fromInts(208, 208, 208),
   selectedTextColor: "white",
   showSelectionIndicator: false,
   options: tocMenuChildren,
@@ -1018,6 +1068,13 @@ const tocMenu = new SelectRenderable(renderer, {
   height: "100%",
   marginTop: 1,
 });
+
+onThemeChange((theme) => {
+  tocMenu.focusedBackgroundColor = theme.background.toc;
+  tocMenu.textColor = theme.foreground.toc;
+  tocMenu.focusedTextColor = theme.foreground.toc;
+});
+
 const tocBox = new BoxRenderable(renderer, {
   visible: false,
   zIndex: 10,
@@ -1026,12 +1083,24 @@ const tocBox = new BoxRenderable(renderer, {
   width: 40,
   flexShrink: 0,
   title: "Table of Contents",
-  border: true,
+  border: ["left", "bottom", "right"],
   borderColor: "transparent",
   titleColor: "white",
   titleAlignment: "center",
   marginTop: 1,
 });
+const tocText = new TextRenderable(renderer, {
+  marginBottom: 1,
+  textAlign: "center",
+  attributes: TextAttributes.BOLD,
+  content: "Table of Contents",
+});
+
+onThemeChange((theme) => {
+  tocText.fg = theme.foreground.default;
+});
+
+tocBox.add(tocText);
 tocBox.add(tocMenu);
 root.add(tocBox);
 //#endregion

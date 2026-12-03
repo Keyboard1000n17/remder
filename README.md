@@ -45,16 +45,17 @@ If you are on Arch Linux, install remder from the Arch User Repository (AUR).
 ```bash
 yay -S remder-bin
 ```
-You can also use any other AUR helper, by installing `remder-bin` package. 
 
-You can also do it manually, by:
+You can also use any other AUR helper, by installing the `remder-bin` package.
+
+You can also do it manually, by running these commands.
+
 ```
 git clone https://aur.archlinux.org/remder-bin.git
 cd remder-bin
 makepkg -sif
 ```
 
-git clone 
 The package name is remder-bin. If you like this project, please vote for it on the
 [AUR](https://aur.archlinux.org/packages/remder-bin)!
 
@@ -65,6 +66,38 @@ For Linux or macOS:
 ```bash
 curl -fssL https://raw.githubusercontent.com/Keyboard1000n17/remder/refs/heads/master/install.sh | sh
 ```
+
+The install script allows you to pass some flags and arguments.
+
+- To install the `musl` versions of the Linux binaries, pass a `--musl` flag.
+
+  ```bash
+  curl -fssL https://raw.githubusercontent.com/Keyboard1000n17/remder/refs/heads/master/install.sh | sh -s -- --musl
+  ```
+
+  Note that when passing the `--musl` flag, you need to put `sh -s --` first instead of just `sh`.
+  This is because of how the shell binary is made to work. If you were to put just `sh`, it would
+  pass `--musl` to the shell binary instead of the script.
+
+- To set the install directory, set the `INSTALL_DIR` environment variable.
+
+  ```bash
+  curl -fssL https://raw.githubusercontent.com/Keyboard1000n17/remder/refs/heads/master/install.sh | INSTALL_DIR="/usr/bin/" sh
+  ```
+
+- To download a specific version, set the `VERSION` environment variable to the desired version,
+  prefixed with `v`.
+
+  ```bash
+  curl -fssL https://raw.githubusercontent.com/Keyboard1000n17/remder/refs/heads/master/install.sh | VERSION="v1.1" sh
+  ```
+
+- You can combine these. For example, if you wanted to install version 1.1 to `/home/user/bin/` with
+  the `musl` binary, you would write something like this:
+
+  ```bash
+  curl -fssL https://raw.githubusercontent.com/Keyboard1000n17/remder/refs/heads/master/install.sh | INSTALL_DIR="/home/user/bin" VERSION="v1.1" sh -s -- --musl
+  ```
 
 For Windows (x86-64 only):
 

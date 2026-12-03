@@ -48,7 +48,7 @@ BASE_URL="https://github.com/Keyboard1000n17/remder/releases"
 if [ "$VERSION" = "latest" ]; then
 	URL="$BASE_URL/latest/download/$ASSET"
 else
-	URL="$BASE_URL/download/$VERSION/$ASSET"
+	URL="$BASE_URL/download/remder-$VERSION/$ASSET"
 fi
 
 case " $* " in

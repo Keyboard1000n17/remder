@@ -104,4 +104,5 @@ jobs:
           gh release create "$VERSION" dist/* \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "$VERSION" \
+            --title "remder $VERSION" \
+            --draft

@@ -37,7 +37,7 @@ jobs:
       - name: Checksums
         working-directory: dist
         run: |
-          for f in remder-*sha256sum * > checksums.txt
+          sha256sum * > checksums.txt
 
       - uses: actions/upload-artifact@v7
         with:

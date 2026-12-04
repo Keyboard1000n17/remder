@@ -95,6 +95,11 @@ jobs:
           pattern: remder-*
           path: dist
           merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: checksums.txt
+          path: dist
+          merge-multiple: true
 
       - name: Create release
         env:

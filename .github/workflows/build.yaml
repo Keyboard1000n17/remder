@@ -37,16 +37,12 @@ jobs:
       - name: Checksums
         working-directory: dist
         run: |
-          shopt -s extglob
-          for f in !(*.map); do
-              sha256sum "$f" > "checksum-$f.txt"
-          done
-          shopt -u extglob
+          for f in remder-*sha256sum * > checksums.txt
 
       - uses: actions/upload-artifact@v7
         with:
           name: checksums.txt
-          path: "dist/checksums-*.txt"
+          path: dist/checksums.txt
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v7

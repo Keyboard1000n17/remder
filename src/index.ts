@@ -875,8 +875,8 @@ if (args.positionals.length > 0) {
   homeRenderable.visible = true;
 }
 
-//#region bottom bar + opts
-const bottomBarOpts: BoxOptions<BoxRenderable> = {
+//#region bottom bar
+const bottomBar = new BoxRenderable(renderer, {
   width: "100%",
   height: 1,
   flexDirection: "row",
@@ -885,13 +885,12 @@ const bottomBarOpts: BoxOptions<BoxRenderable> = {
   left: 0,
   backgroundColor: parseColor(theme.background.bottomBar),
   id: "bottomBar",
-};
-
-onThemeChange((theme) => {
-  bottomBarOpts.backgroundColor = theme.background.bottomBar;
 });
 
-const bottomBar = new BoxRenderable(renderer, bottomBarOpts);
+onThemeChange((theme) => {
+  bottomBar.backgroundColor = theme.background.bottomBar;
+});
+
 const bottomBarCorner = new BoxRenderable(renderer, {
   paddingLeft: 1,
   paddingRight: 1,

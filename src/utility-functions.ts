@@ -1,6 +1,6 @@
 /*
- * these are utility functions we use in other files. they're useful
- * and help in readability of the code. the functions have comments
+ * These are utility functions we use in other files. They're useful
+ * and help in readability of the code. The functions have comments
  * just before their declaration.
  * */
 import {
@@ -30,7 +30,7 @@ if (!selectedTheme) {
 
 const theme = selectedTheme;
 
-/* self-explanatory function. it just aligns text in the terminal. this is used
+/* Self-explanatory function. It just aligns text in the terminal. This is used
  * for the --print-to-stdout option, not the interactive mode.
  */
 export function alignText(
@@ -55,7 +55,7 @@ export function alignText(
   }
 }
 
-/* this function converts opentui TextChunks to ANSI strings to use in
+/* This function converts OpenTUI TextChunks to ANSI strings to use in
  * the --print-to-stdout option
  * */
 export function chunksToAnsi(chunks: TextChunk[]) {
@@ -72,9 +72,7 @@ export function chunksToAnsi(chunks: TextChunk[]) {
         text = chalk.bgRgb(...bg)(text);
       }
       if (chunk.link) {
-        import("terminal-link")
-          .then((r) => r.default)
-          .then((terminalLink) => (text = terminalLink(text, chunk.link!.url)));
+        text = `\u001b]8;;${chunk.link!.url}\u001b\\${text}\u001b]8;;\u001b\\`;
       }
       if (attrs && attrs & TextAttributes.BOLD) text = chalk.bold(text);
       if (attrs && attrs & TextAttributes.ITALIC) text = chalk.italic(text);
@@ -86,8 +84,8 @@ export function chunksToAnsi(chunks: TextChunk[]) {
 }
 
 /*
- * this function turns a given string into a figlet text, and the font depends
- * on the heading level, which is from 1-6.
+ * This function turns a given string into a figlet text, and the font depends
+ * on the heading level, which is from 1 to 6.
  * */
 export async function makeFigletFont(
   text: string,
@@ -159,10 +157,10 @@ export async function makeFigletFont(
 }
 
 /*
- * this function goes through the children of a list item to check for
+ * This function goes through the children of a list item to check for
  * lines starting with `[ ]` or `[x]`, and if they are found, the text
- * is replaced, and a TextChunk is prepended to the token's content
- * chunks array with the appropiate hex codes and icon.
+ * is replaced. After that, a TextChunk is prepended to the token's content
+ * chunks array with the appropriate hex codes and icon.
  * */
 export function makeTaskList(item: ProcessedToken) {
   if (item.type !== "list_item") throw new Error("");
@@ -216,8 +214,8 @@ const rgbToRGBA = ([r, g, b]: [number, number, number]): [number, number, number
 const colorPalette = createColorPalette();
 
 /*
- * this function converts ANSI strings into an array of opentui text chunks.
- * its not too complicated
+ * This function converts ANSI strings into an array of OpenTUI text chunks.
+ * It's not too complicated
  * */
 export function ansiToTextChunks(text: string) {
   const ansiTokens = parseAnsiSequences(text);
@@ -258,7 +256,7 @@ export function ansiToTextChunks(text: string) {
 }
 
 /*
- * this function converts ansi strings to an opentui TextRenderable. it
+ * This function converts ANSI strings to an OpenTUI TextRenderable. it
  * makes use of the earlier ansiToTextChunks function to convert the text
  * to chunks
  * */
@@ -280,8 +278,8 @@ export function ansiToTextToken(text: string, ctx: RenderContext, id?: string) {
 
 /*
  * This function returns a ChalkInstance that will color a string using the specified foreground
- * and background colors by parsing those colors using OpenTUI's parseColor, and using chalk.rgb
- * and chalk.bgRgb to color the string.
+ * and background colors by parsing those colors using OpenTUI's parseColor, and using `chalk.rgb`
+ * and `chalk.bgRgb` to color the string.
  * */
 export function colorStringsToChalkInstance(fg: string, bg: string) {
   const parsedColorFg = parseColor(fg);

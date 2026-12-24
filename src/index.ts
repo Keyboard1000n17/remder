@@ -150,7 +150,7 @@ const languageToNerdFontIconMap: { [value: string]: string; default: string } = 
 //#endregion
 
 //#region --print-to-stdout option
-// NOTE: chatgpt made a prototype of this
+// NOTE: ChatGPT made a prototype of this
 if (args.values.printToStdout) {
   const tokensToString = (await import("./tokens-to-string")).default;
   if (!process.stdin.isTTY) {
@@ -194,7 +194,6 @@ import {
   RGBA,
   createTextAttributes,
   StyledText,
-  type BoxOptions,
   BoxRenderable,
   ScrollBoxRenderable,
   SelectRenderable,
@@ -231,7 +230,7 @@ let detailsElementsIndex: number | null = null;
 //#region handle stdin
 /*
  *  NOTE: ChatGPT generated this part of the code, I can not be bothered to deal
- * with a bug in bun that has a pr waiting since June 12 2026
+ * with a bug in bun that has a PR waiting since June 12 2026
  * (oven-sh/bun#32153) (https://github.com/oven-sh/bun/pull/32153).
  *
  * What this code does is it checks if stdin is a TTY. If stdin is a TTY at the
@@ -243,7 +242,7 @@ let detailsElementsIndex: number | null = null;
  * 2. If the OS is not Windows, we assume it is a sort of Unix implementation and open
  *    an input stream on /dev/tty/
  *
- * The rest of the comments in this block are from ChatGPT, and i wrote this comment
+ * The rest of the comments in this block are from ChatGPT, and I wrote this comment
  * so I don't forget what it does.
  * */
 
@@ -290,7 +289,7 @@ renderer.on("frame", () => {
 
 const spinnerFrames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 function loadSpinner(parent: ScrollBoxRenderable) {
-  // i had chatgpt generate this because i'm not exactly the most productive
+  // I had ChatGPT generate this because I'm not exactly the most productive
   let frame = 0;
   const spinner = new TextRenderable(renderer, {
     content: `${spinnerFrames[frame]} Loading...`,
@@ -358,7 +357,7 @@ onThemeChange((theme) => {
   menu.selectedTextColor = theme.foreground.default;
 });
 
-// This is a snapshot, and it is assigned to at the end of the async loop that follwos this
+// This is a snapshot, and it is assigned to at the end of the async loop that follows this
 let fuzzysortSnapshot: SnapshotKey<{ name: string; description: string; value: string }>;
 (async () => {
   for await (const file of glob("**/*.md", {})) {
@@ -671,7 +670,7 @@ keymap.registerLayer({
       },
     },
     //#endregion
-    //#region toggle toc
+    //#region toggle TOC
     {
       name: "app.toc",
       run() {
@@ -708,7 +707,7 @@ keymap.registerLayer({
         menu.focus();
         focusedElement = "menu";
         searchRow.visible = false;
-        bottomBar.visible = true; // just in case search is open
+        bottomBar.visible = true; // Just in case search is open
         pathIndicator.content = new StyledText([{ __isChunk: true, text: "" }]);
       },
     },
@@ -732,7 +731,7 @@ keymap.registerLayer({
           return;
         }
         if ((focusedElement = "menu")) {
-          menu.moveUp((parseInt(args.values.height) - 8) / 2); // we use -8 here to account for the logo at the top of the menu
+          menu.moveUp((parseInt(args.values.height) - 8) / 2); // We use -8 here to account for the logo at the top of the menu
           return;
         }
       },
@@ -1104,8 +1103,8 @@ tocBox.add(tocMenu);
 root.add(tocBox);
 //#endregion
 
-//#region sync toc and scrollbox
-// when you scroll, this is the code that updates the toc with the heading
+//#region sync TOC and scroll box
+// when you scroll, this is the code that updates the TOC with the heading
 let lastScrollTop = contentScrollBox?.scrollTop;
 renderer.on("frame", () => {
   if (!contentScrollBox) return;

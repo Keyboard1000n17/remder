@@ -233,7 +233,7 @@ function getAlignment(token: Token, parentAlignment?: Alignment): Alignment | un
 let state: StateEntry[] = []; // global var
 
 export async function image(token: Token, filePath: string, parentAlignment?: Alignment) {
-  // token here should be the image token inside an inline token
+  // The token here should be the image token inside an inline token
   logger.info(`Creating image: ${token.attrGet("src")} | alignment: ${parentAlignment}`);
   if (token.type !== "image")
     throw new Error(`Wrong token type: expected image but got ${token.type} `);
@@ -625,7 +625,7 @@ const handleTokens: Handlers = {
     await stylize(tokens, filePath, parentAlignment),
   ruby: async (tokens: Token[], filePath: string, _level, parentAlignment?: Alignment) =>
     await stylize(tokens, filePath, parentAlignment),
-  // these ones recurse because they're container blocks
+  // These functions recurse because they're container blocks
   details: async (tokens: Token[], filePath: string, _level, parentAlignment?: Alignment) =>
     await details(tokens, filePath, parentAlignment),
   rp: async (tokens: Token[], filePath: string, _level, parentAlignment?: Alignment) =>
@@ -653,12 +653,12 @@ const handleTokens: Handlers = {
         properties: {},
       },
     ];
-  }, // strange? well i couldn't bother making a separate function
+  }, // Strange? Well I couldn't bother making a separate function
 };
 
 let accumulatedTokenContentString = "";
 
-// NOTE: chatgpt generated this, and i can not be bothered to do this myself
+// NOTE: ChatGPT generated this, and I can not be bothered to do this myself
 function removeWhitespaceTokens<T extends ProcessedToken>(tokens: T[]): T[] {
   return tokens
     .map((token) => {
@@ -744,7 +744,7 @@ export default async function stylize(
         accumulatedTokens.push(input[index]);
         index++;
       }
-      accumulatedTokens.push(input[index]); // should push a token with type "alert_close"
+      accumulatedTokens.push(input[index]); // Should push a token with type "alert_close"
       const processedAlertToken = await alerts(accumulatedTokens as Token[], filePath);
       push = processedAlertToken;
     } else if (token.type.match(/_open/)) {
@@ -818,7 +818,7 @@ export default async function stylize(
       );
     }
 
-    // no more! push the `push` object to the output array
+    // Push the `push` object to the output array
     output.push(push as ProcessedToken);
     index++;
   }

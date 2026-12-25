@@ -5,12 +5,13 @@
 
 remder is a feature-rich TUI (Terminal User Interface) for rendering markdown. It includes:
 
-- giant ASCII art for headings using FIGlet
+- Giant ASCII art for headings using FIGlet
 - image rendering (native/block)
 - **interactive** details elements
-- printing rendered markdown to the terminal
-- fuzzy file search in the current directory
-- and more!
+- Printing rendered markdown to the terminal
+- Fuzzy file search in the current directory
+- Custom themes
+- And more!
 
 <details>
   <summary><b>Select to view screenshots</b></summary>
@@ -27,7 +28,7 @@ remder is a feature-rich TUI (Terminal User Interface) for rendering markdown. I
 
 # Installation
 
-To install remder, use the appropiate install script.
+To install remder, use the appropriate install script.
 
 ### Homebrew
 
@@ -59,7 +60,7 @@ makepkg -sif
 The package name is remder-bin. If you like this project, please vote for it on the
 [AUR](https://aur.archlinux.org/packages/remder-bin)!
 
-### Other (installation script)
+### Other (Installation Script)
 
 For Linux or macOS:
 
@@ -199,7 +200,7 @@ remder has several flags to modify the experience, listed here:
   remder -h 40
   ```
 
-## Combining flags
+## Combining Flags
 
 If you want to set multiple flags at once:
 
@@ -208,7 +209,8 @@ If you want to set multiple flags at once:
   ```bash
   remder --debug --disable-images --no-render-headings
   ```
-  However, this is not recommended because of the verbosity i.e how much you have to type. Instead,
+  However, this is not recommended because of the verbosity, that is, how much you have to type.
+  Instead,
 - Using **short flags** (for example `-H`–these are the ones with only one dash), you can combine
   them like this
   ```bash
@@ -225,7 +227,7 @@ If you want to set multiple flags at once:
   ```
   This is not specific to remder, it is a feature of most shells. However, you don't need to know
   all about this, you only need to know that you can type very few letters to achieve your desired
-  configuration, speaking of which...
+  configuration, speaking of which…
 
 ## Configuration
 
@@ -307,7 +309,7 @@ background:                  # Background options
 # Contributing
 
 remder might be feature-rich, but there's always more to add! If you want to see a feature or you
-find a bug, open a [Github issue](https://github.com/Keyboard1000n17/remder/issues) and we'll look
+find a bug, open a [GitHub issue](https://github.com/Keyboard1000n17/remder/issues) and we'll look
 into it. Do consider _adding the feature yourself_ – it saves us a lot of work and we'd be really
 grateful! Of course, if you find this repo useful, please shoot the repo a star!
 
@@ -315,5 +317,5 @@ grateful! Of course, if you find this repo useful, please shoot the repo a star!
 
 remder is licensed under the GNU General Public License v3. Any modifications to the source code
 must be distributed. You are free to fork, modify, and release the resulting program, with the only
-restriction being it must be licensed under the GNU GPL v3 or a compatible license. We love open
+restriction being it must be licensed under the GNU GPLv3 or a compatible license. We love open
 source!

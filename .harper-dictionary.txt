@@ -1,7 +1,12 @@
+AUR
 ChalkInstance
+Crawssembly
+FIGlet
 OpenTUI
 OpenTUI's
 TTY
 TextChunks
 endregion
+markdown
+remder
 stdout

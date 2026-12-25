@@ -232,6 +232,9 @@ function getAlignment(token: Token, parentAlignment?: Alignment): Alignment | un
 
 let state: StateEntry[] = []; // global var
 
+// This holds all the links in the document for the link picker
+const linksArray: { text: string; link: string }[] = [];
+
 export async function image(token: Token, filePath: string, parentAlignment?: Alignment) {
   // The token here should be the image token inside an inline token
   logger.info(`Creating image: ${token.attrGet("src")} | alignment: ${parentAlignment}`);
@@ -269,7 +272,8 @@ async function renderInline(token: Token, filePath?: string, parentAlignment?: A
   const tempChunks: TextChunk[] = [];
   if (token.type === "inline") {
     state.push("inline");
-    if (!token.children) throw new Error(`Something went wrong. This shouldn't happen.`);
+    const children = token.children;
+    if (!children) throw new Error(`Something went wrong. This shouldn't happen.`);
     const styleAliases: Record<string, string> = {
       strong: "bold",
       em: "italic",
@@ -300,8 +304,8 @@ async function renderInline(token: Token, filePath?: string, parentAlignment?: A
         chunk.fg = parseColor(theme.foreground.default);
       });
     };
-    for (let i = 0; i < token.children.length; i++) {
-      const child = token.children[i];
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i];
       if (!child) throw new Error(`Something went wrong. This shouldn't happen.`);
       const type = child.type;
       if (type === "link_open") {
@@ -309,7 +313,7 @@ async function renderInline(token: Token, filePath?: string, parentAlignment?: A
         state.push("link");
         const linkUrl = (child.attrGet("href") as string) ?? "";
         i++;
-        const linkTextToken = token.children[i];
+        const linkTextToken = children[i];
         if (!linkTextToken) throw new Error(`Something went wrong. This shouldn't happen.`);
         const linkTokenChunk: TextChunk = {
           __isChunk: true,
@@ -320,6 +324,7 @@ async function renderInline(token: Token, filePath?: string, parentAlignment?: A
           attributes: createTextAttributes({ underline: true }),
         };
         tempChunks.push(linkTokenChunk);
+        linksArray.push({ text: linkTextToken.content, link: linkUrl });
         onThemeChange((theme) => {
           linkTokenChunk.fg = parseColor(theme.foreground.link);
           linkTokenChunk.bg = parseColor(theme.background.link);
@@ -330,7 +335,7 @@ async function renderInline(token: Token, filePath?: string, parentAlignment?: A
         state.push("abbreviation");
         const abbreviation = String(child.attrGet("title"));
         i++;
-        const abbrTextToken = token.children[i];
+        const abbrTextToken = children[i];
         if (!abbrTextToken) throw new Error(`Something went wrong. This shouldn't happen.`);
         const abbreviatedText = abbrTextToken.content ?? "";
         pushText(

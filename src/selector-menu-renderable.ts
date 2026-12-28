@@ -1,0 +1,197 @@
+import {
+  Renderable,
+  type RenderableOptions,
+  BoxRenderable,
+  type ColorInput,
+  InputRenderable,
+  InputRenderableEvents,
+  SelectRenderable,
+  SelectRenderableEvents,
+  TextRenderable,
+  type SelectOption,
+  type RenderContext,
+  KeyEvent,
+  OptimizedBuffer,
+  PasteEvent,
+  MouseEvent,
+} from "@opentui/core";
+import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui";
+import fuzzysort, { type SnapshotKey } from "fuzzysort";
+import { renderer } from ".";
+
+export interface SelectorMenuOptions<
+  TRenderable extends Renderable = SelectorMenuRenderable,
+> extends RenderableOptions<TRenderable> {
+  //#region Inherited options
+  // This block is copied completely from OpenTUI's Renderable.d.ts file
+  width?: number | "auto" | `${number}%`;
+  height?: number | "auto" | `${number}%`;
+  /** At equal zIndex, the later sibling in child order paints above and receives clicks at the overlap. */
+  zIndex?: number;
+  visible?: boolean;
+  buffered?: boolean;
+  live?: boolean;
+  /** Ticks `onAnimationTick` at this rate on the renderer's shared animation clock while the node is visible. */
+  animationFps?: number;
+  opacity?: number;
+  renderBefore?: (this: TRenderable, buffer: OptimizedBuffer, deltaTime: number) => void;
+  renderAfter?: (this: TRenderable, buffer: OptimizedBuffer, deltaTime: number) => void;
+  onMouse?: (this: TRenderable, event: MouseEvent) => void;
+  onMouseDown?: (this: TRenderable, event: MouseEvent) => void;
+  onMouseUp?: (this: TRenderable, event: MouseEvent) => void;
+  onMouseMove?: (this: TRenderable, event: MouseEvent) => void;
+  onMouseDrag?: (this: TRenderable, event: MouseEvent) => void;
+  onMouseDragEnd?: (this: TRenderable, event: MouseEvent) => void;
+  onMouseDrop?: (this: TRenderable, event: MouseEvent) => void;
+  onMouseOver?: (this: TRenderable, event: MouseEvent) => void;
+  onMouseOut?: (this: TRenderable, event: MouseEvent) => void;
+  onMouseScroll?: (this: TRenderable, event: MouseEvent) => void;
+  onPaste?: (this: TRenderable, event: PasteEvent) => void;
+  onKeyDown?: (key: KeyEvent) => void;
+  onSizeChange?: (this: TRenderable) => void;
+  //#endregion
+
+  //#region Added options
+  options: SelectOption[];
+  currentFocusedElement: () => Renderable;
+  placeholder: string;
+  showDescription?: boolean;
+  descriptionColor?: ColorInput;
+  selectedDescriptionColor?: ColorInput;
+  menuTextColor?: ColorInput;
+  selectedMenuTextColor?: ColorInput;
+  showScrollIndicator?: boolean;
+  showSelectionIndicator?: boolean;
+  onSelect: (option: SelectOption) => void;
+  //#endregion
+}
+
+export class SelectorMenuRenderable extends Renderable {
+  private _options: SelectOption[];
+  private _optionsSnapshot: SnapshotKey<SelectOption>;
+  private holdingBox: BoxRenderable;
+  private searchBox: InputRenderable;
+  private menu: SelectRenderable;
+
+  constructor(ctx: RenderContext, options: SelectorMenuOptions) {
+    super(ctx, options);
+
+    const opts = options.options;
+    // We assign `this` to `thisRenderable` so that we can use it in the `run()` block
+    // where we hide this renderable, since in that block, `this` becomes the command being run.
+    // In short, we use it to maintain a reference to this renderable even when `this` gets overshadowed.
+    const thisRenderable = this;
+    thisRenderable._options = opts;
+    thisRenderable._optionsSnapshot = fuzzysort.snapshot(opts, { key: "name" });
+    thisRenderable.position = "absolute";
+    thisRenderable.onSizeChange = () => {
+      holdingBox.top = Math.max(0, Math.floor((ctx.height - thisRenderable.height) / 2));
+      holdingBox.left = Math.max(0, Math.floor((ctx.width - thisRenderable.width) / 2));
+    };
+
+    // Initialize the child renderables
+    const holdingBox = new BoxRenderable(ctx, {
+      border: true,
+      zIndex: options.zIndex,
+      flexDirection: "column",
+      gap: 1,
+      width: "100%",
+      height: "100%",
+      onSizeChange() {
+        holdingBox.top = Math.max(0, Math.floor((ctx.height - holdingBox.height) / 2));
+        holdingBox.left = Math.max(0, Math.floor((ctx.width - holdingBox.width) / 2));
+      },
+    });
+    thisRenderable.holdingBox = holdingBox;
+    const searchBox = new InputRenderable(ctx, {
+      placeholder: options.placeholder,
+    });
+    thisRenderable.searchBox = searchBox;
+    const menu = new SelectRenderable(ctx, {
+      height: 5,
+      showDescription: options.showDescription,
+      descriptionColor: options.descriptionColor,
+      selectedDescriptionColor: options.selectedDescriptionColor,
+      textColor: options.menuTextColor,
+      selectedTextColor: options.selectedMenuTextColor,
+      showScrollIndicator: options.showScrollIndicator,
+      showSelectionIndicator: options.showSelectionIndicator,
+    });
+    thisRenderable.menu = menu;
+    holdingBox.add(searchBox);
+    holdingBox.add(menu);
+    thisRenderable.add(holdingBox);
+
+    // Implementing search functionality
+    searchBox.on(InputRenderableEvents.INPUT, (input: string) => {
+      menu.options = fuzzysort
+        .go(input, thisRenderable.optionsSnapshot, { limit: 0 })
+        .map((result) => result.obj);
+    });
+    searchBox.on(InputRenderableEvents.ENTER, () => {
+      menu.focus();
+    });
+    menu.on(SelectRenderableEvents.ITEM_SELECTED, (_, option: SelectOption) =>
+      options.onSelect(option),
+    );
+
+    // Navigating through the selector menu
+    const keymap = createDefaultOpenTuiKeymap(renderer);
+    keymap.registerLayer({
+      enabled: () => thisRenderable.focused || thisRenderable.hasFocusedDescendant,
+      commands: [
+        {
+          name: "app.themeSelector.close",
+          run() {
+            thisRenderable.visible = false;
+            options.currentFocusedElement().focus();
+          },
+        },
+        {
+          name: "app.themeSelector.switchFocus",
+          run() {
+            if (menu.focused) {
+              searchBox.focus();
+            } else {
+              menu.focus();
+            }
+          },
+        },
+      ],
+      bindings: [
+        { key: "escape", cmd: "app.themeSelector.close" },
+        { key: "tab", cmd: "app.themeSelector.switchFocus" },
+      ],
+    });
+  }
+
+  get options() {
+    return this._options;
+  }
+
+  set options(opts: SelectOption[]) {
+    this._optionsSnapshot = fuzzysort.snapshot(opts, { key: "name" });
+    this._options = opts;
+  }
+
+  get optionsSnapshot() {
+    return this._optionsSnapshot;
+  }
+
+  override get visible() {
+    return super.visible;
+  }
+
+  override set visible(state: boolean) {
+    super.visible = state;
+    this.searchBox.value = "";
+  }
+
+  override focus() {
+    super.focus();
+    this.holdingBox.visible = true;
+    this.searchBox.visible = true;
+    this.menu.visible = true;
+    this.searchBox.focus();
+  }
+}

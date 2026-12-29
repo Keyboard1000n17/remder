@@ -1,6 +1,6 @@
 const initTime = performance.now();
 
-import { finalOpts as args } from "./config";
+import { finalOpts as args, modifyConfig } from "./config";
 
 //#region help
 if (args.values.help) {
@@ -219,8 +219,8 @@ import {
 import parseInput from "./parse-input.js";
 import stylize from "./stylize.js";
 import got from "got";
-import { theme, onThemeChange } from "./themes.js";
-import createThemeSelector from "./theme-selector";
+import { themes, theme, setTheme, onThemeChange } from "./themes.js";
+import { SelectorMenuRenderable } from "./selector-menu-renderable";
 import { feature } from "bun:bundle";
 //#endregion
 
@@ -289,7 +289,6 @@ renderer.on("frame", () => {
 
 const spinnerFrames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 function loadSpinner(parent: ScrollBoxRenderable) {
-  // I had ChatGPT generate this because I'm not exactly the most productive
   let frame = 0;
   const spinner = new TextRenderable(renderer, {
     content: `${spinnerFrames[frame]} Loading...`,
@@ -389,7 +388,7 @@ menu.on(SelectRenderableEvents.ITEM_SELECTED, async (_, opt: SelectOption) => {
   homeRenderable.visible = false;
   contentScrollBox.focus();
   root.add(contentScrollBox);
-  focusedElement = "content";
+  focusedElement = contentScrollBox;
   pathIndicator.content = new StyledText([
     {
       __isChunk: true,
@@ -415,7 +414,7 @@ menu.on(SelectRenderableEvents.ITEM_SELECTED, async (_, opt: SelectOption) => {
       });
       root.add(tocBox);
     }
-    focusedElement = "content";
+    focusedElement = contentScrollBox;
     homeRenderable.visible = false;
     console.log(`selected option "${opt.name}`);
   } finally {
@@ -424,13 +423,13 @@ menu.on(SelectRenderableEvents.ITEM_SELECTED, async (_, opt: SelectOption) => {
 });
 //#endregion
 
-let focusedElement: "content" | "menu" | null = null;
+let focusedElement: SelectRenderable | ScrollBoxRenderable | null = null;
 
 const contentScrollBoxOpts = {
   width: "auto" as "auto",
   minWidth: 0,
   height: renderer.height - 1,
-  id: "root-scrollbox",
+  id: "content-scrollbox",
   flexShrink: 1,
   flexGrow: 1,
   padding: 1,
@@ -494,39 +493,33 @@ searchBox.on(InputRenderableEvents.ENTER, (val: string) => {
   noFilesFoundText.visible = results.length === 0;
 });
 
-const [themeSelectorBox, themeSelectorInput, themeSelectorMenu] = createThemeSelector(renderer);
-root.add(themeSelectorBox);
+const themeOptions: SelectOption[] = Object.entries(themes).map(([name, _]) => ({
+  name,
+  description: "",
+}));
+const themeSelector = new SelectorMenuRenderable(renderer, {
+  options: themeOptions,
+  currentFocusedElement: () => focusedElement!, // I swear to god, if this line somehow fucks up...
+  visible: false,
+  zIndex: 5,
+  placeholder: "Select theme",
+  height: "50%",
+  aspectRatio: 5 / 2,
+  showDescription: false,
+  backgroundColor: theme.background.bottomBar,
+  onSelect(option) {
+    modifyConfig(option.name);
+    setTheme(option.name);
+    console.log(`Changed theme to ${option.name}`);
+  },
+});
+root.add(themeSelector);
+
+onThemeChange((theme) => {
+  themeSelector.backgroundColor = theme.background.bottomBar;
+});
 
 const keymap = createDefaultOpenTuiKeymap(renderer);
-keymap.registerLayer({
-  enabled: () => themeSelectorBox.hasFocusedDescendant,
-  commands: [
-    // We put the functionality of closing the theme selector here because the main layer
-    // gets disabled when the theme selector is open so that it doesn't interfere with input.
-    {
-      name: "app.themeSelector.close",
-      run() {
-        themeSelectorBox.visible = false;
-        themeSelectorInput.value = "";
-        focusedElement === "content" ? contentScrollBox.focus() : menu.focus();
-      },
-    },
-    {
-      name: "app.themeSelector.switchFocus",
-      run() {
-        if (themeSelectorMenu.focused) {
-          themeSelectorInput.focus();
-        } else {
-          themeSelectorMenu.focus();
-        }
-      },
-    },
-  ],
-  bindings: [
-    { key: "escape", cmd: "app.themeSelector.close" },
-    { key: "tab", cmd: "app.themeSelector.switchFocus" },
-  ],
-});
 keymap.registerLayer({
   enabled: () => searchRow.hasFocusedDescendant,
   commands: [
@@ -537,7 +530,7 @@ keymap.registerLayer({
       run() {
         searchRow.visible = false;
         searchBox.value = "";
-        focusedElement === "content" ? contentScrollBox.focus() : menu.focus();
+        focusedElement?.focus();
         bottomBar.visible = true;
       },
     },
@@ -545,7 +538,9 @@ keymap.registerLayer({
   bindings: [{ key: "escape", cmd: "app.closeSearchBox" }],
 });
 keymap.registerLayer({
-  enabled: () => !themeSelectorInput.focused && !themeSelectorMenu.focused && !searchBox.focused,
+  enabled: () =>
+    !(themeSelector.focused || themeSelector.hasFocusedDescendant)
+    && !searchRow.hasFocusedDescendant,
   commands: [
     //#region quit
     {
@@ -561,11 +556,7 @@ keymap.registerLayer({
     {
       name: "app.down",
       run() {
-        focusedElement === "content"
-          ? (
-            root.findDescendantById(`root-scrollbox`) as ScrollBoxRenderable | undefined
-          )?.scrollBy(1)
-          : menu?.moveDown();
+        focusedElement === contentScrollBox ? contentScrollBox.scrollBy(1) : menu.moveDown();
       },
     },
     //#endregion
@@ -573,11 +564,7 @@ keymap.registerLayer({
     {
       name: "app.up",
       run() {
-        focusedElement === "content"
-          ? (
-            root.findDescendantById(`root-scrollbox`) as ScrollBoxRenderable | undefined
-          )?.scrollBy(-1)
-          : menu?.moveUp();
+        focusedElement === contentScrollBox ? contentScrollBox.scrollBy(-1) : menu.moveUp();
       },
     },
     //#endregion
@@ -585,7 +572,7 @@ keymap.registerLayer({
     {
       name: "content.prevDetails",
       run() {
-        if (focusedElement !== "content" || detailsElementsArray.length < 1) return;
+        if (focusedElement !== contentScrollBox || detailsElementsArray.length < 1) return;
         if (detailsElementsIndex === null) detailsElementsIndex = 0;
         detailsElementsIndex =
           (detailsElementsIndex - 1 + detailsElementsArray.length) % detailsElementsArray.length;
@@ -600,8 +587,7 @@ keymap.registerLayer({
     {
       name: "content.nextDetails",
       run() {
-        if (focusedElement !== "content") return;
-        if (focusedElement !== "content" || detailsElementsArray.length < 1) return;
+        if (focusedElement !== contentScrollBox || detailsElementsArray.length < 1) return;
         if (detailsElementsIndex === null) detailsElementsIndex = -1;
         detailsElementsIndex = (detailsElementsIndex + 1) % detailsElementsArray.length;
         const detailsElement = detailsElementsArray.at(detailsElementsIndex);
@@ -682,7 +668,9 @@ keymap.registerLayer({
     {
       name: "content.goToTop",
       run() {
-        focusedElement === "content" ? contentScrollBox?.scrollTo(0) : menu.setSelectedIndex(0);
+        focusedElement === contentScrollBox
+          ? contentScrollBox?.scrollTo(0)
+          : menu.setSelectedIndex(0);
       },
     },
     //#endregion
@@ -690,7 +678,7 @@ keymap.registerLayer({
     {
       name: "content.goToBottom",
       run() {
-        focusedElement === "content"
+        focusedElement === contentScrollBox
           ? contentScrollBox?.scrollTo(contentScrollBox.scrollHeight)
           : menu.setSelectedIndex(menu.options.length - 1);
       },
@@ -705,7 +693,7 @@ keymap.registerLayer({
         root.remove(contentScrollBox);
         homeRenderable.visible = true;
         menu.focus();
-        focusedElement = "menu";
+        focusedElement = menu;
         searchRow.visible = false;
         bottomBar.visible = true; // Just in case search is open
         pathIndicator.content = new StyledText([{ __isChunk: true, text: "" }]);
@@ -726,11 +714,11 @@ keymap.registerLayer({
     {
       name: "content.goFullPageUp",
       run() {
-        if (focusedElement === "content") {
+        if (focusedElement === contentScrollBox) {
           contentScrollBox.scrollBy(Math.floor(-1 * (parseInt(args.values.height) - 1)));
           return;
         }
-        if ((focusedElement = "menu")) {
+        if ((focusedElement = menu)) {
           menu.moveUp((parseInt(args.values.height) - 8) / 2); // We use -8 here to account for the logo at the top of the menu
           return;
         }
@@ -741,11 +729,11 @@ keymap.registerLayer({
     {
       name: "content.goFullPageDown",
       run() {
-        if (focusedElement === "content") {
+        if (focusedElement === contentScrollBox) {
           contentScrollBox.scrollBy(Math.floor(parseInt(args.values.height) - 1));
           return;
         }
-        if ((focusedElement = "menu")) {
+        if (focusedElement === menu) {
           menu.moveDown((parseInt(args.values.height) - 8) / 2);
           return;
         }
@@ -756,11 +744,11 @@ keymap.registerLayer({
     {
       name: "content.goHalfPageUp",
       run() {
-        if (focusedElement === "content") {
+        if (focusedElement === contentScrollBox) {
           contentScrollBox.scrollBy(Math.floor((-1 * (parseInt(args.values.height) - 1)) / 2));
           return;
         }
-        if ((focusedElement = "menu")) {
+        if (focusedElement === menu) {
           menu.moveUp((parseInt(args.values.height) - 8) / 4);
           return;
         }
@@ -771,11 +759,11 @@ keymap.registerLayer({
     {
       name: "content.goHalfPageDown",
       run() {
-        if (focusedElement === "content") {
+        if (focusedElement === contentScrollBox) {
           contentScrollBox.scrollBy(Math.floor((parseInt(args.values.height) - 1) / 2));
           return;
         }
-        if ((focusedElement = "menu")) {
+        if (focusedElement === menu) {
           menu.moveDown((parseInt(args.values.height) - 8) / 4);
           return;
         }
@@ -786,8 +774,9 @@ keymap.registerLayer({
     {
       name: "app.openThemeSelector",
       run() {
-        themeSelectorBox.visible = true;
-        themeSelectorInput.focus();
+        themeSelector.visible = true;
+        themeSelector.focus();
+        console.log("opened theme selector");
       },
     },
     //#endregion
@@ -844,13 +833,13 @@ if (args.positionals.length > 0) {
     contentScrollBox.add(renderable);
   });
   contentScrollBox.focus();
-  focusedElement = "content";
+  focusedElement = contentScrollBox;
   removeSpinner();
   //#endregion
 } else if (!stdinWasTTY) {
   //#region handle piped input
   contentScrollBox.focus();
-  focusedElement = "content";
+  focusedElement = contentScrollBox;
   root.add(contentScrollBox);
   const removeSpinner = loadSpinner(contentScrollBox);
   try {
@@ -869,7 +858,7 @@ if (args.positionals.length > 0) {
   //#endregion
 } else {
   menu.focus();
-  focusedElement = "menu";
+  focusedElement = menu;
   root.add(homeRenderable);
   homeRenderable.visible = true;
 }
@@ -1104,7 +1093,7 @@ root.add(tocBox);
 //#endregion
 
 //#region sync TOC and scroll box
-// when you scroll, this is the code that updates the TOC with the heading
+// When you scroll, this is the code that updates the TOC with the heading
 let lastScrollTop = contentScrollBox?.scrollTop;
 renderer.on("frame", () => {
   if (!contentScrollBox) return;

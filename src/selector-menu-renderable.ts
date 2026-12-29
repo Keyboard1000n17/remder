@@ -23,7 +23,7 @@ export interface SelectorMenuOptions<
   TRenderable extends Renderable = SelectorMenuRenderable,
 > extends RenderableOptions<TRenderable> {
   //#region Inherited options
-  // This block is copied completely from OpenTUI's Renderable.d.ts file
+  // This block is copied completely from OpenTUI's `Renderable.d.ts` file
   width?: number | "auto" | `${number}%`;
   height?: number | "auto" | `${number}%`;
   /** At equal zIndex, the later sibling in child order paints above and receives clicks at the overlap. */
@@ -55,6 +55,7 @@ export interface SelectorMenuOptions<
   options: SelectOption[];
   currentFocusedElement: () => Renderable;
   placeholder: string;
+  backgroundColor?: ColorInput;
   showDescription?: boolean;
   descriptionColor?: ColorInput;
   selectedDescriptionColor?: ColorInput;
@@ -72,6 +73,7 @@ export class SelectorMenuRenderable extends Renderable {
   private holdingBox: BoxRenderable;
   private searchBox: InputRenderable;
   private menu: SelectRenderable;
+  private _backgroundColor: ColorInput;
 
   constructor(ctx: RenderContext, options: SelectorMenuOptions) {
     super(ctx, options);
@@ -81,8 +83,9 @@ export class SelectorMenuRenderable extends Renderable {
     // where we hide this renderable, since in that block, `this` becomes the command being run.
     // In short, we use it to maintain a reference to this renderable even when `this` gets overshadowed.
     const thisRenderable = this;
-    thisRenderable._options = opts;
-    thisRenderable._optionsSnapshot = fuzzysort.snapshot(opts, { key: "name" });
+    this._options = opts;
+    this._optionsSnapshot = fuzzysort.snapshot(opts, { key: "name" });
+    this._backgroundColor = options.backgroundColor ?? "transparent";
     thisRenderable.position = "absolute";
     thisRenderable.onSizeChange = () => {
       holdingBox.top = Math.max(0, Math.floor((ctx.height - thisRenderable.height) / 2));
@@ -95,31 +98,47 @@ export class SelectorMenuRenderable extends Renderable {
       zIndex: options.zIndex,
       flexDirection: "column",
       gap: 1,
+      padding: 1,
       width: "100%",
       height: "100%",
+      justifyContent: "space-between",
+      backgroundColor: options.backgroundColor,
       onSizeChange() {
         holdingBox.top = Math.max(0, Math.floor((ctx.height - holdingBox.height) / 2));
         holdingBox.left = Math.max(0, Math.floor((ctx.width - holdingBox.width) / 2));
       },
     });
-    thisRenderable.holdingBox = holdingBox;
+    this.holdingBox = holdingBox;
     const searchBox = new InputRenderable(ctx, {
       placeholder: options.placeholder,
     });
-    thisRenderable.searchBox = searchBox;
+    this.searchBox = searchBox;
     const menu = new SelectRenderable(ctx, {
-      height: 5,
-      showDescription: options.showDescription,
-      descriptionColor: options.descriptionColor,
-      selectedDescriptionColor: options.selectedDescriptionColor,
-      textColor: options.menuTextColor,
-      selectedTextColor: options.selectedMenuTextColor,
-      showScrollIndicator: options.showScrollIndicator,
-      showSelectionIndicator: options.showSelectionIndicator,
+      height: "100%",
+      options: options.options,
+      showDescription: options.showDescription || false,
+      backgroundColor: "transparent",
+      focusedBackgroundColor: "transparent",
+      ...(options.descriptionColor && { descriptionColor: options.descriptionColor }),
+      ...(options.selectedDescriptionColor && {
+        selectedDescriptionColor: options.selectedDescriptionColor,
+      }),
+      ...(options.menuTextColor && { textColor: options.menuTextColor }),
+      ...(options.selectedMenuTextColor && { selectedTextColor: options.selectedMenuTextColor }),
+      ...(options.showScrollIndicator && { showScrollIndicator: options.showScrollIndicator }),
+      ...(options.showSelectionIndicator && {
+        showSelectionIndicator: options.showSelectionIndicator,
+      }),
     });
-    thisRenderable.menu = menu;
+    this.menu = menu;
+    const hintText = new TextRenderable(ctx, {
+      content: "tab  Switch focus",
+      fg: "#666",
+      textAlign: "center",
+    });
     holdingBox.add(searchBox);
     holdingBox.add(menu);
+    holdingBox.add(hintText);
     thisRenderable.add(holdingBox);
 
     // Implementing search functionality
@@ -193,5 +212,14 @@ export class SelectorMenuRenderable extends Renderable {
     this.searchBox.visible = true;
     this.menu.visible = true;
     this.searchBox.focus();
+  }
+
+  get backgroundColor() {
+    return this._backgroundColor;
+  }
+
+  set backgroundColor(color: ColorInput) {
+    this.holdingBox.backgroundColor = color;
+    this._backgroundColor = color;
   }
 }

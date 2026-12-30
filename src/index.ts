@@ -218,6 +218,7 @@ import {
 } from "./render-markdown";
 import parseInput from "./parse-input.js";
 import stylize, { linksArray } from "./stylize.js";
+import Image from "./image-class.js";
 import got from "got";
 import { themes, theme, setTheme, onThemeChange } from "./themes.js";
 import { SelectorMenuRenderable } from "./selector-menu-renderable";
@@ -358,6 +359,7 @@ onThemeChange((theme) => {
 
 // This is a snapshot, and it is assigned to at the end of the async loop that follows this
 let fuzzysortSnapshot: SnapshotKey<{ name: string; description: string; value: string }>;
+let activeDocumentSelection = 0;
 (async () => {
   for await (const file of glob("**/*.md", {})) {
     let birthTime = "";
@@ -380,8 +382,10 @@ let fuzzysortSnapshot: SnapshotKey<{ name: string; description: string; value: s
 homeRenderable.add(menu);
 
 menu.on(SelectRenderableEvents.ITEM_SELECTED, async (_, opt: SelectOption) => {
+  const selection = ++activeDocumentSelection;
+  Image.cancelPendingLoads();
   resetDocumentState();
-  contentScrollBox.getChildren().forEach((child) => contentScrollBox.remove(child));
+  contentScrollBox.getChildren().forEach((child) => child.destroyRecursively());
   const removeSpinner = loadSpinner(contentScrollBox);
   // loadSpinner returns a function that removes the spinner when called!
   root.add(contentScrollBox);
@@ -398,10 +402,20 @@ menu.on(SelectRenderableEvents.ITEM_SELECTED, async (_, opt: SelectOption) => {
   ]);
   try {
     const content = await Bun.file(opt.value).text();
+    if (selection !== activeDocumentSelection) return;
     const rendered = await stylize(parseInput(content), opt.value);
-    (
-      await renderMarkdown(rendered, renderer, languageToNerdFontIconMap, args.values.width)
-    ).forEach((renderable) => contentScrollBox.add(renderable));
+    if (selection !== activeDocumentSelection) return;
+    const renderables = await renderMarkdown(
+      rendered,
+      renderer,
+      languageToNerdFontIconMap,
+      args.values.width,
+    );
+    if (selection !== activeDocumentSelection) {
+      renderables.forEach((renderable) => renderable.destroyRecursively());
+      return;
+    }
+    renderables.forEach((renderable) => contentScrollBox.add(renderable));
     if (tocBox) {
       root.remove(tocBox);
       tocMenu.options = headingsArrayForToc.map((heading) => {
@@ -689,6 +703,8 @@ keymap.registerLayer({
     {
       name: "app.goToFileMenu",
       run() {
+        activeDocumentSelection++;
+        Image.cancelPendingLoads();
         tocMenu.options = [];
         contentScrollBox.getChildren().forEach((child) => child.destroyRecursively());
         root.remove(contentScrollBox);

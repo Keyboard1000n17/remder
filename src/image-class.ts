@@ -90,9 +90,23 @@ function unregisterImageSpinner(spinner: TextRenderable) {
 // This marks the end of the section written by GPT
 
 export default class Image {
+  private static pendingLoads = new Set<Image>();
+  private static documentGeneration = 0;
+  private readonly documentGeneration = Image.documentGeneration;
+  private abortController = new AbortController();
+  private cancelled = false;
+  private spinner?: TextRenderable;
   private _imageBuffer: Promise<Uint8Array<ArrayBuffer> | undefined> | undefined;
   public get imageBuffer(): Promise<Uint8Array<ArrayBuffer> | undefined> {
-    return (this._imageBuffer ??= Image.getBuffer(this.filePath, this.path));
+    if (this.cancelled || this.documentGeneration !== Image.documentGeneration) {
+      return Promise.resolve(undefined);
+    }
+    Image.pendingLoads.add(this);
+    return (this._imageBuffer ??= Image.getBuffer(
+      this.filePath,
+      this.path,
+      this.abortController.signal,
+    ));
   }
   public type: "image";
   public properties: {};
@@ -100,6 +114,19 @@ export default class Image {
   private loadState: "not loaded" | "loading" | "loaded";
   public static frames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
   public static frame = 0;
+
+  public static cancelPendingLoads() {
+    Image.documentGeneration++;
+    for (const image of Image.pendingLoads) image.cancel();
+  }
+
+  private cancel() {
+    this.cancelled = true;
+    this.abortController.abort();
+    if (this.spinner) unregisterImageSpinner(this.spinner);
+    Image.pendingLoads.delete(this);
+  }
+
   constructor(
     public path: string,
     public filePath: string,
@@ -113,7 +140,7 @@ export default class Image {
     this.loadState = "not loaded";
   }
   static preferNativeRender = !/tmux|screen|^xterm$|alacritty/.test(process.env.TERM || "");
-  static async getBuffer(filePath: string, path: string) {
+  static async getBuffer(filePath: string, path: string, signal?: AbortSignal) {
     logger.info("path: " + path + " | " + "absolute?: " + isAbsolute(path));
     logger.info("tried to access" + isAbsolute(path) ? path : join(dirname(filePath), path));
     try {
@@ -141,16 +168,21 @@ export default class Image {
       logger.info(
         `path is ${properPath}. file path array was ${JSON.stringify(filePathArray)}. supplied image path was ${path}`,
       );
-      return URL.canParse(properPath)
-        ? (
+      if (URL.canParse(properPath)) {
+        return (
           await got(properPath, {
+            signal,
             retry: { limit: 2, maxRetryAfter: 10_000 },
             timeout: { request: 10_000 },
           })
-        ).rawBody
-        : await Bun.file(properPath).bytes();
+        ).rawBody;
+      }
+      signal?.throwIfAborted();
+      const bytes = await Bun.file(properPath).bytes();
+      signal?.throwIfAborted();
+      return bytes;
     } catch (err) {
-      logger.error(`${err}`);
+      if (!signal?.aborted) logger.error(`${err}`);
       return undefined;
     }
   }
@@ -252,8 +284,10 @@ export default class Image {
     makeOneRowHigh: boolean,
   ) {
     const tempBuf = await this.imageBuffer;
+    if (this.cancelled) return;
     if (tempBuf === undefined) {
       this.loadState = "loaded";
+      Image.pendingLoads.delete(this);
       unregisterImageSpinner(spinner);
       spinner.visible = false;
       wrapper.remove(spinner);
@@ -267,6 +301,7 @@ export default class Image {
     }
     const { cellWidth, rowHeight, shouldUseWidth, width, height, imageType } =
       await this.getImageSize(tempBuf, parentWidth, makeOneRowHigh, ctx);
+    if (this.cancelled) return;
     const buf =
       imageType === "svg"
         ? new Resvg(Buffer.from(tempBuf!), {
@@ -288,12 +323,14 @@ export default class Image {
       height: Math.ceil(height / rowHeight),
       onLoad: async () => {
         logger.info(`image height: px - ${height} colums - ${height / rowHeight}`);
+        Image.pendingLoads.delete(this);
         unregisterImageSpinner(spinner);
         spinner.visible = false;
         wrapper.remove(spinner);
         this.loadState = "loaded";
       },
       onError: (err) => {
+        Image.pendingLoads.delete(this);
         unregisterImageSpinner(spinner);
         logger.error(`Caught error: ${err}`);
         wrapper.add(
@@ -311,7 +348,12 @@ export default class Image {
     return;
   }
   load(ctx: RenderContext, parentWidth: number, makeOneRowHigh: boolean) {
-    if (this.loadState === "loaded" || this.loadState === "loading") return;
+    if (
+      this.cancelled
+      || this.documentGeneration !== Image.documentGeneration
+      || this.loadState === "loaded"
+      || this.loadState === "loading"
+    ) return;
     this.loadState = "loading";
     const tokenAlignment = this.token.attrGet("align");
     const alignment =
@@ -334,6 +376,7 @@ export default class Image {
       content: `${Image.frames[0]} Loading`,
       id: `${this.id}__spinner`,
     });
+    this.spinner = spinner;
     registerImageSpinner(spinner);
     wrapper.add(spinner);
     this.#finishLoad(...[ctx, wrapper, spinner, parentWidth, makeOneRowHigh]);

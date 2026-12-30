@@ -690,7 +690,7 @@ keymap.registerLayer({
       name: "app.goToFileMenu",
       run() {
         tocMenu.options = [];
-        contentScrollBox.getChildren().forEach((child) => contentScrollBox.remove(child));
+        contentScrollBox.getChildren().forEach((child) => child.destroyRecursively());
         root.remove(contentScrollBox);
         homeRenderable.visible = true;
         menu.focus();

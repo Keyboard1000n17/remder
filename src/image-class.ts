@@ -61,6 +61,34 @@ if (process.stdin.isTTY) {
   terminalInput = new ReadStream(openSync("/dev/tty", "r+"));
 }
 
+// This marks the start of the section written by GPT
+const activeImageSpinners = new Set<TextRenderable>();
+let imageSpinnerLoop: ReturnType<typeof setInterval> | undefined;
+
+function registerImageSpinner(spinner: TextRenderable) {
+  activeImageSpinners.add(spinner);
+  if (imageSpinnerLoop) return;
+
+  imageSpinnerLoop = setInterval(() => {
+    Image.frame = (Image.frame + 1) % Image.frames.length;
+    const content = new StyledText([
+      { text: `${Image.frames[Image.frame]!} Loading`, __isChunk: true },
+    ]);
+    for (const activeSpinner of activeImageSpinners) {
+      activeSpinner.content = content;
+    }
+  }, 80);
+}
+
+function unregisterImageSpinner(spinner: TextRenderable) {
+  activeImageSpinners.delete(spinner);
+  if (activeImageSpinners.size > 0 || !imageSpinnerLoop) return;
+
+  clearInterval(imageSpinnerLoop);
+  imageSpinnerLoop = undefined;
+}
+// This marks the end of the section written by GPT
+
 export default class Image {
   public imageBuffer: Promise<Uint8Array<ArrayBuffer> | undefined>;
   public type: "image";
@@ -218,13 +246,13 @@ export default class Image {
     ctx: RenderContext,
     wrapper: BoxRenderable,
     spinner: TextRenderable,
-    spinnerLoop: ReturnType<typeof setInterval>,
     parentWidth: number,
     makeOneRowHigh: boolean,
   ) {
     const tempBuf = await this.imageBuffer;
     if (tempBuf === undefined) {
       this.loadState = "loaded";
+      unregisterImageSpinner(spinner);
       spinner.visible = false;
       wrapper.remove(spinner);
       wrapper.add(
@@ -258,13 +286,13 @@ export default class Image {
       height: Math.ceil(height / rowHeight),
       onLoad: async () => {
         logger.info(`image height: px - ${height} colums - ${height / rowHeight}`);
-        clearInterval(spinnerLoop);
+        unregisterImageSpinner(spinner);
         spinner.visible = false;
         wrapper.remove(spinner);
         this.loadState = "loaded";
       },
       onError: (err) => {
-        clearInterval(spinnerLoop);
+        unregisterImageSpinner(spinner);
         logger.error(`Caught error: ${err}`);
         wrapper.add(
           new TextRenderable(ctx, {
@@ -300,19 +328,13 @@ export default class Image {
         }
         : {},
     );
-    const frames = Image.frames;
     const spinner = new TextRenderable(ctx, {
-      content: `${frames[0]} Loading`,
+      content: `${Image.frames[0]} Loading`,
       id: `${this.id}__spinner`,
     });
-    const spinnerLoop = setInterval(() => {
-      Image.frame = (Image.frame + 1) % frames.length;
-      spinner.content = new StyledText([
-        { text: `${frames[Image.frame]!} Loading`, __isChunk: true },
-      ]);
-    }, 80);
+    registerImageSpinner(spinner);
     wrapper.add(spinner);
-    this.#finishLoad(...[ctx, wrapper, spinner, spinnerLoop, parentWidth, makeOneRowHigh]);
+    this.#finishLoad(...[ctx, wrapper, spinner, parentWidth, makeOneRowHigh]);
     return wrapper;
   }
 }

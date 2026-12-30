@@ -29,7 +29,6 @@
     "chalk": "^6.0.1",
     "figlet": "^1.13.3",
     "fuzzysort": "^4.1.0",
-    "got": "^16.3.2",
     "htmlparser2": "^12.0.0",
     "image-size": "^2.4.0",
     "markdown-it": "^15.3.0",

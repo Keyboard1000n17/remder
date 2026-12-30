@@ -1,4 +1,3 @@
-import got from "got";
 import { Resvg } from "@resvg/resvg-js";
 import { randomUUID } from "crypto";
 import { join, dirname, isAbsolute } from "path";
@@ -169,13 +168,15 @@ export default class Image {
         `path is ${properPath}. file path array was ${JSON.stringify(filePathArray)}. supplied image path was ${path}`,
       );
       if (URL.canParse(properPath)) {
-        return (
-          await got(properPath, {
-            signal,
-            retry: { limit: 2, maxRetryAfter: 10_000 },
-            timeout: { request: 10_000 },
-          })
-        ).rawBody;
+        const timeoutSignal = AbortSignal.timeout(10_000);
+        const fetchSignal = signal
+          ? AbortSignal.any([signal, timeoutSignal])
+          : timeoutSignal;
+        const response = await fetch(properPath, { signal: fetchSignal });
+        if (!response.ok) {
+          throw new Error(`Image request failed: ${response.status} ${response.statusText}`);
+        }
+        return new Uint8Array(await response.arrayBuffer());
       }
       signal?.throwIfAborted();
       const bytes = await Bun.file(properPath).bytes();

@@ -169,7 +169,7 @@ if (args.values.printToStdout) {
     const path = args.positionals.at(-1);
     if (!path)
       throw new Error("No path specified; specify a file with the syntax `remder <options> <path>");
-    const content = URL.canParse(path) ? await got(path).text() : await Bun.file(path).text();
+    const content = URL.canParse(path) ? await fetchText(path) : await Bun.file(path).text();
     const processedContent = await tokensToString(
       await stylize(parseInput(content), path),
       args.values.width,
@@ -219,11 +219,18 @@ import {
 import parseInput from "./parse-input.js";
 import stylize, { linksArray } from "./stylize.js";
 import Image from "./image-class.js";
-import got from "got";
 import { themes, theme, setTheme, onThemeChange } from "./themes.js";
 import { SelectorMenuRenderable } from "./selector-menu-renderable";
 import { feature } from "bun:bundle";
 //#endregion
+
+async function fetchText(url: string) {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Request failed: ${response.status} ${response.statusText}`);
+  }
+  return response.text();
+}
 
 let headingIndexForToc = 0;
 let detailsElementsIndex: number | null = null;
@@ -839,7 +846,7 @@ if (args.positionals.length > 0) {
   const filePath = args.positionals.at(-1);
   let fileContent = "";
   if (URL.canParse(filePath!)) {
-    fileContent = await got(filePath!).text();
+    fileContent = await fetchText(filePath!);
   } else {
     try {
       fileContent = await Bun.file(filePath!).text();

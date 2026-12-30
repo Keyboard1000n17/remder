@@ -1142,6 +1142,7 @@ const transformLinksArrayToSelectOption: (
 
 const linkBrowserBox = new SelectorMenuRenderable(renderer, {
   options: transformLinksArrayToSelectOption(linksArray),
+  searchDescription: true,
   currentFocusedElement: () => focusedElement!,
   placeholder: "Search hyperlink text",
   showDescription: true,

@@ -16,7 +16,7 @@ import {
   MouseEvent,
 } from "@opentui/core";
 import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui";
-import fuzzysort, { type SnapshotKey } from "fuzzysort";
+import fuzzysort, { type SnapshotKeys } from "fuzzysort";
 import { renderer } from ".";
 
 export interface SelectorMenuOptions<
@@ -53,6 +53,7 @@ export interface SelectorMenuOptions<
 
   //#region Added options
   options: SelectOption[];
+  searchDescription?: boolean;
   currentFocusedElement: () => Renderable;
   placeholder: string;
   backgroundColor?: ColorInput;
@@ -69,7 +70,8 @@ export interface SelectorMenuOptions<
 
 export class SelectorMenuRenderable extends Renderable {
   private _options: SelectOption[];
-  private _optionsSnapshot: SnapshotKey<SelectOption>;
+  private _optionsSnapshot: SnapshotKeys<SelectOption>;
+  private searchDescription: boolean;
   private holdingBox: BoxRenderable;
   private searchBox: InputRenderable;
   private menu: SelectRenderable;
@@ -84,7 +86,10 @@ export class SelectorMenuRenderable extends Renderable {
     // In short, we use it to maintain a reference to this renderable even when `this` gets overshadowed.
     const thisRenderable = this;
     this._options = opts;
-    this._optionsSnapshot = fuzzysort.snapshot(opts, { key: "name" });
+    this.searchDescription = options.searchDescription ?? false;
+    this._optionsSnapshot = fuzzysort.snapshot(opts, {
+      keys: this.searchDescription ? ["name", "description"] : ["name"],
+    });
     this._backgroundColor = options.backgroundColor ?? "transparent";
     thisRenderable.position = "absolute";
     thisRenderable.onSizeChange = () => {
@@ -144,7 +149,7 @@ export class SelectorMenuRenderable extends Renderable {
     // Implementing search functionality
     searchBox.on(InputRenderableEvents.INPUT, (input: string) => {
       menu.options = fuzzysort
-        .go(input, thisRenderable.optionsSnapshot, { limit: 0 })
+        .go(input, thisRenderable._optionsSnapshot, { limit: 0 })
         .map((result) => result.obj);
     });
     searchBox.on(InputRenderableEvents.ENTER, () => {
@@ -189,13 +194,11 @@ export class SelectorMenuRenderable extends Renderable {
   }
 
   set options(opts: SelectOption[]) {
-    this._optionsSnapshot = fuzzysort.snapshot(opts, { key: "name" });
+    this._optionsSnapshot = fuzzysort.snapshot(opts, {
+      keys: this.searchDescription ? ["name", "description"] : ["name"],
+    });
     this._options = opts;
     this.menu.options = opts;
-  }
-
-  get optionsSnapshot() {
-    return this._optionsSnapshot;
   }
 
   override get visible() {

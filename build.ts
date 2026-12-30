@@ -17,6 +17,8 @@ for (const target of targets) {
       target: `bun-${target}`,
       outfile: `./dist/remder-${target}`,
       assets: ["./src/fonts"],
+      // aot: true,
+      // trim: true,
     },
     minify: true,
     sourcemap: "linked",

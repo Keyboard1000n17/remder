@@ -292,3 +292,21 @@ export function colorStringsToChalkInstance(fg: string, bg: string) {
     return instance(str);
   };
 }
+
+/*
+ * This function uses a utility based on the operating system to open a target
+ * in the user's preferred application.
+ * */
+export function open(target: string) {
+  const command =
+    process.platform === "win32"
+      ? "explorer.exe"
+      : process.platform === "darwin"
+        ? "open"
+        : "xdg-open";
+
+  return Bun.spawn([command, target], {
+    stdio: ["ignore", "ignore", "ignore"],
+    detached: true,
+  });
+}

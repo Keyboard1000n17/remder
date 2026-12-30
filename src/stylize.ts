@@ -233,7 +233,7 @@ function getAlignment(token: Token, parentAlignment?: Alignment): Alignment | un
 let state: StateEntry[] = []; // global var
 
 // This holds all the links in the document for the link picker
-const linksArray: { text: string; link: string }[] = [];
+export const linksArray: { text: string; link: string }[] = [];
 
 export async function image(token: Token, filePath: string, parentAlignment?: Alignment) {
   // The token here should be the image token inside an inline token

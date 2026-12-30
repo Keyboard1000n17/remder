@@ -209,7 +209,7 @@ import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui";
 import fuzzysort, { type SnapshotKey } from "fuzzysort";
 import { stat, glob } from "node:fs/promises";
 import { openSync } from "node:fs";
-import { makeFigletFont } from "./utility-functions";
+import { makeFigletFont, open } from "./utility-functions";
 import {
   renderMarkdown,
   headingsArrayForToc,
@@ -217,7 +217,7 @@ import {
   resetDocumentState,
 } from "./render-markdown";
 import parseInput from "./parse-input.js";
-import stylize from "./stylize.js";
+import stylize, { linksArray } from "./stylize.js";
 import got from "got";
 import { themes, theme, setTheme, onThemeChange } from "./themes.js";
 import { SelectorMenuRenderable } from "./selector-menu-renderable";
@@ -539,8 +539,9 @@ keymap.registerLayer({
 });
 keymap.registerLayer({
   enabled: () =>
-    !(themeSelector.focused || themeSelector.hasFocusedDescendant)
-    && !searchRow.hasFocusedDescendant,
+    !themeSelector.hasFocusedDescendant
+    && !searchRow.hasFocusedDescendant
+    && !linkBrowserBox.hasFocusedDescendant,
   commands: [
     //#region quit
     {
@@ -776,7 +777,15 @@ keymap.registerLayer({
       run() {
         themeSelector.visible = true;
         themeSelector.focus();
-        console.log("opened theme selector");
+      },
+    },
+    //#endregion
+    //#region open link browser
+    {
+      name: "app.openLinkBrowser",
+      run() {
+        linkBrowserBox.visible = true;
+        linkBrowserBox.focus();
       },
     },
     //#endregion
@@ -795,6 +804,7 @@ keymap.registerLayer({
     { key: "shift+j", cmd: "content.nextHeading" },
     { key: "shift+t", cmd: "app.toc" },
     { key: "t", cmd: "app.openThemeSelector" },
+    { key: "l", cmd: "app.openLinkBrowser" },
     { key: "g", cmd: "content.goToTop" },
     { key: "shift+g", cmd: "content.goToBottom" },
     { key: "d", cmd: "content.goHalfPageDown" },
@@ -1076,6 +1086,7 @@ const tocBox = new BoxRenderable(renderer, {
   titleAlignment: "center",
   marginTop: 1,
 });
+
 const tocText = new TextRenderable(renderer, {
   marginBottom: 1,
   textAlign: "center",
@@ -1090,6 +1101,37 @@ onThemeChange((theme) => {
 tocBox.add(tocText);
 tocBox.add(tocMenu);
 root.add(tocBox);
+//#endregion
+
+//#region link browser
+const transformLinksArrayToSelectOption: (
+  linksArray: {
+    link: string;
+    text: string;
+  }[],
+) => SelectOption[] = (linksArray: { link: string; text: string }[]) =>
+    linksArray.map((link) => ({ name: link.text, description: link.link, value: link.link }));
+
+const linkBrowserBox = new SelectorMenuRenderable(renderer, {
+  options: transformLinksArrayToSelectOption(linksArray),
+  currentFocusedElement: () => focusedElement!,
+  placeholder: "Search hyperlink text",
+  showDescription: true,
+  height: "50%",
+  aspectRatio: 5 / 2,
+  visible: false,
+  backgroundColor: theme.background.bottomBar,
+  onSelect(option) {
+    open(option.value);
+    this.visible = false;
+  },
+});
+
+onThemeChange((theme) => {
+  linkBrowserBox.backgroundColor = theme.background.bottomBar;
+});
+
+root.add(linkBrowserBox);
 //#endregion
 
 //#region sync TOC and scroll box

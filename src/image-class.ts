@@ -90,7 +90,10 @@ function unregisterImageSpinner(spinner: TextRenderable) {
 // This marks the end of the section written by GPT
 
 export default class Image {
-  public imageBuffer: Promise<Uint8Array<ArrayBuffer> | undefined>;
+  private _imageBuffer: Promise<Uint8Array<ArrayBuffer> | undefined> | undefined;
+  public get imageBuffer(): Promise<Uint8Array<ArrayBuffer> | undefined> {
+    return (this._imageBuffer ??= Image.getBuffer(this.filePath, this.path));
+  }
   public type: "image";
   public properties: {};
   private id: `${string}-${string}-${string}-${string}-${string}`;
@@ -104,7 +107,6 @@ export default class Image {
     public token: Token,
     public parentAlignment?: "left" | "center" | "right",
   ) {
-    this.imageBuffer = Image.getBuffer(filePath, path);
     this.type = "image";
     this.properties = {};
     this.id = randomUUID();
@@ -117,7 +119,7 @@ export default class Image {
     try {
       let properPath;
       const pathSeparator = /(?<!:\/|:|\\)\//;
-      // this regex matches a `/` if it is not preceded by `:/`, `:`, or `\`
+      // This regex matches a `/` if it is not preceded by `:/`, `:`, or `\`
       const filePathArray = filePath.split(pathSeparator).slice(0, -1);
       const pathArray = path.split(pathSeparator);
       if (URL.canParse(path)) {
@@ -158,8 +160,8 @@ export default class Image {
     makeOneRowHigh: boolean,
     ctx?: RenderContext,
   ) {
-    // we use another package isntead of using the resolution given by opentui
-    // because the --print-to-stdout option does not use opentui
+    // We use another package instead of using the resolution given by OpenTUI
+    // because the `--print-to-stdout` option does not use OpenTUI
     let pixelWidth, pixelHeight;
     const terminalWidth = process.stdout.columns;
     const terminalHeight = process.stdout.rows;

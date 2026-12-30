@@ -58,6 +58,7 @@ async function renderTable(ctx: RenderContext, tableToken: ProcessedToken) {
               return Bun.stringWidth(token.content.chunks.map((chunk) => chunk.text).join(""));
             }
             if (token.type === "image") {
+              if (args.values.noRenderImages) return minWidth;
               const buf = await token.content.imageBuffer;
               if (!buf) return minWidth;
               const { width, cellWidth: columnWidth } = await token.content.getImageSize(

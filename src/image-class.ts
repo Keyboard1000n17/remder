@@ -86,6 +86,23 @@ function unregisterImageSpinner(spinner: TextRenderable) {
   clearInterval(imageSpinnerLoop);
   imageSpinnerLoop = undefined;
 }
+
+async function waitForRetry(delayMs: number, signal?: AbortSignal) {
+  if (signal?.aborted) throw signal.reason;
+  await new Promise<void>((resolve, reject) => {
+    const finish = () => {
+      signal?.removeEventListener("abort", abort);
+      resolve();
+    };
+    const timer = setTimeout(finish, delayMs);
+    const abort = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
+      reject(signal?.reason);
+    };
+    signal?.addEventListener("abort", abort, { once: true });
+  });
+}
 // This marks the end of the section written by GPT
 
 export default class Image {
@@ -168,15 +185,29 @@ export default class Image {
         `path is ${properPath}. file path array was ${JSON.stringify(filePathArray)}. supplied image path was ${path}`,
       );
       if (URL.canParse(properPath)) {
-        const timeoutSignal = AbortSignal.timeout(10_000);
-        const fetchSignal = signal
-          ? AbortSignal.any([signal, timeoutSignal])
-          : timeoutSignal;
-        const response = await fetch(properPath, { signal: fetchSignal });
-        if (!response.ok) {
-          throw new Error(`Image request failed: ${response.status} ${response.statusText}`);
+        const retryableStatuses = new Set([408, 429, 500, 502, 503, 504]);
+        for (let attempt = 0; attempt < 3; attempt++) {
+          let response: Response;
+          try {
+            const timeoutSignal = AbortSignal.timeout(10_000);
+            const fetchSignal = signal
+              ? AbortSignal.any([signal, timeoutSignal])
+              : timeoutSignal;
+            response = await fetch(properPath, { signal: fetchSignal });
+          } catch (error) {
+            if (signal?.aborted || attempt === 2) throw error;
+            await waitForRetry(250 * 2 ** attempt, signal);
+            continue;
+          }
+
+          if (response.ok) return new Uint8Array(await response.arrayBuffer());
+          if (!retryableStatuses.has(response.status) || attempt === 2) {
+            throw new Error(`Image request failed: ${response.status} ${response.statusText}`);
+          }
+          await response.body?.cancel();
+          await waitForRetry(250 * 2 ** attempt, signal);
         }
-        return new Uint8Array(await response.arrayBuffer());
+        throw new Error("Image request failed after retries");
       }
       signal?.throwIfAborted();
       const bytes = await Bun.file(properPath).bytes();

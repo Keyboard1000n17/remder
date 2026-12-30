@@ -9,7 +9,7 @@ type Simplify<T> = {
   [K in keyof T]: T[K];
 } & {};
 
-// These properties are common to Theme.foreground and Theme.background
+// These properties are common to `Theme.foreground` and `Theme.background`
 type CommonThemeParameters = {
   default: string;
   link?: string;

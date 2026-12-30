@@ -217,7 +217,7 @@ import {
   resetDocumentState,
 } from "./render-markdown";
 import parseInput from "./parse-input.js";
-import stylize, { linksArray } from "./stylize.js";
+import stylize, { linksArray, clearThemeListeners } from "./stylize.js";
 import Image from "./image-class.js";
 import { themes, theme, setTheme, onThemeChange } from "./themes.js";
 import { SelectorMenuRenderable } from "./selector-menu-renderable";
@@ -411,6 +411,7 @@ menu.on(SelectRenderableEvents.ITEM_SELECTED, async (_, opt: SelectOption) => {
     const content = await Bun.file(opt.value).text();
     if (selection !== activeDocumentSelection) return;
     const rendered = await stylize(parseInput(content), opt.value);
+    linkBrowserBox.options = transformLinksArrayToSelectOption(linksArray);
     if (selection !== activeDocumentSelection) return;
     const renderables = await renderMarkdown(
       rendered,
@@ -712,7 +713,11 @@ keymap.registerLayer({
       run() {
         activeDocumentSelection++;
         Image.cancelPendingLoads();
+
         tocMenu.options = [];
+        linksArray.splice(0);
+        clearThemeListeners();
+
         contentScrollBox.getChildren().forEach((child) => child.destroyRecursively());
         root.remove(contentScrollBox);
         homeRenderable.visible = true;
@@ -1142,6 +1147,7 @@ const linkBrowserBox = new SelectorMenuRenderable(renderer, {
   showDescription: true,
   height: "50%",
   aspectRatio: 5 / 2,
+  zIndex: 5,
   visible: false,
   backgroundColor: theme.background.bottomBar,
   onSelect(option) {

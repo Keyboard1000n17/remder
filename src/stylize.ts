@@ -43,6 +43,17 @@ export function flushLogBuffer() {
   }
 }
 
+const themeListeners: Set<() => void> = new Set([]);
+
+// The theme listeners set contain functions to clear/delete themselves.
+// This function goes through each item and calls them in order to delete
+// themselves and clean up after closing a document.
+export function clearThemeListeners() {
+  for (const listener of themeListeners) {
+    listener();
+  }
+}
+
 type InlineStyle = keyof typeof inline;
 type StateEntry = string | InlineStyle;
 type Handler = (
@@ -300,9 +311,10 @@ async function renderInline(token: Token, filePath?: string, parentAlignment?: A
         fg: parseColor(theme.foreground.default),
       };
       tempChunks.push(chunk);
-      onThemeChange((theme) => {
+      const changeChunkFg = onThemeChange((theme) => {
         chunk.fg = parseColor(theme.foreground.default);
       });
+      themeListeners.add(changeChunkFg);
     };
     for (let i = 0; i < children.length; i++) {
       const child = children[i];
@@ -325,10 +337,11 @@ async function renderInline(token: Token, filePath?: string, parentAlignment?: A
         };
         tempChunks.push(linkTokenChunk);
         linksArray.push({ text: linkTextToken.content, link: linkUrl });
-        onThemeChange((theme) => {
+        const changeLinkTokenChunkFg = onThemeChange((theme) => {
           linkTokenChunk.fg = parseColor(theme.foreground.link);
           linkTokenChunk.bg = parseColor(theme.background.link);
         });
+        themeListeners.add(changeLinkTokenChunkFg);
         //#endregion
       } else if (type === "abbr_open") {
         //#region abbreviations
@@ -377,10 +390,11 @@ async function renderInline(token: Token, filePath?: string, parentAlignment?: A
           bg: parseColor(theme.background.inlineCode),
         };
         tempChunks.push(codeChunk);
-        onThemeChange((theme) => {
+        const changeInlineCodeColors = onThemeChange((theme) => {
           codeChunk.fg = parseColor(theme.foreground.inlineCode);
           codeChunk.bg = parseColor(theme.background.inlineCode);
         });
+        themeListeners.add(changeInlineCodeColors);
       } else if (type === "emoji") {
         pushText(child.content);
       } else if (type === "text") {

@@ -191,6 +191,7 @@ export class SelectorMenuRenderable extends Renderable {
   set options(opts: SelectOption[]) {
     this._optionsSnapshot = fuzzysort.snapshot(opts, { key: "name" });
     this._options = opts;
+    this.menu.options = opts;
   }
 
   get optionsSnapshot() {

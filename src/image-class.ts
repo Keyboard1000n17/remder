@@ -226,9 +226,7 @@ export default class Image {
           let response: Response;
           try {
             const timeoutSignal = AbortSignal.timeout(10_000);
-            const fetchSignal = signal
-              ? AbortSignal.any([signal, timeoutSignal])
-              : timeoutSignal;
+            const fetchSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
             response = await fetch(properPath, { signal: fetchSignal });
           } catch (error) {
             if (signal?.aborted || attempt === 2) throw error;
@@ -390,7 +388,9 @@ export default class Image {
         })
           .render()
           .asPng()
-        : tempBuf;
+        : imageType?.match(/jpg|webp|heic|avif/)
+          ? await new Bun.Image(tempBuf).resize(width).png().bytes()
+          : tempBuf;
     const imageRenderable = new ImageRenderable(ctx, {
       source: buf,
       id: `${this.id}__image`,
@@ -445,11 +445,16 @@ export default class Image {
       return Math.max(1, Math.ceil((value / 100) * parentHeight));
     }
 
-    const pixelHeight = unit === "pt"
-      ? (value * 4) / 3
-      : unit === "pc"
-        ? value * 16
-        : value;
+    const convertUnits = (unit: string | undefined) => {
+      if (unit === "pt") {
+        return (value * 4) / 3;
+      } else if (unit === "pc") {
+        return value * 16;
+      } else {
+        return value;
+      }
+    };
+    const pixelHeight = convertUnits(unit);
     const terminalRows = Math.max(1, ctx.height);
     const terminalPixelHeight = ctx.resolution?.height || 1080;
     const rowHeight = terminalPixelHeight / terminalRows;
@@ -462,10 +467,9 @@ export default class Image {
     if (
       this.cancelled
       || this.documentGeneration !== Image.documentGeneration
-      || this.loadState === "pending"
-      || this.loadState === "loaded"
-      || this.loadState === "loading"
-    ) return;
+      || this.loadState !== "not loaded"
+    )
+      return;
     this.loadState = "pending";
     const parentHeight = Math.max(1, ctx.height - 2);
     const tokenAlignment = this.token.attrGet("align");

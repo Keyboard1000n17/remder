@@ -1169,6 +1169,12 @@ root.add(linkBrowserBox);
 let lastScrollTop = contentScrollBox?.scrollTop;
 renderer.on("frame", () => {
   if (!contentScrollBox) return;
+  // Start visible images plus one viewport of prefetch. Run this before the
+  // scroll-position early return so newly opened <details> are also detected.
+  const viewTop = contentScrollBox.screenY;
+  const viewBottom = viewTop + contentScrollBox.viewport.height;
+  Image.loadNearViewport(viewTop, viewBottom, contentScrollBox.viewport.height);
+
   const scrollTop = contentScrollBox.scrollTop;
   if (scrollTop === lastScrollTop) return;
   syncToC();

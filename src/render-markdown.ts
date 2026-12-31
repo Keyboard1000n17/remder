@@ -58,16 +58,9 @@ async function renderTable(ctx: RenderContext, tableToken: ProcessedToken) {
               return Bun.stringWidth(token.content.chunks.map((chunk) => chunk.text).join(""));
             }
             if (token.type === "image") {
-              if (args.values.noRenderImages) return minWidth;
-              const buf = await token.content.imageBuffer;
-              if (!buf) return minWidth;
-              const { width, cellWidth: columnWidth } = await token.content.getImageSize(
-                buf,
-                Math.max(1, maxCellWidth - 1),
-                cell.content.length > 1,
-                ctx,
-              );
-              return width / columnWidth + 2;
+              // Don't fetch image bytes just to size a table. The image
+              // placeholder will start loading when it approaches the viewport.
+              return minWidth;
             }
             return minWidth;
           }),

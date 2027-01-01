@@ -1,5 +1,6 @@
 import Chalk from "chalk";
 import * as Shiki from "shiki";
+import { createBundledHighlighter } from "@shikijs/core";
 import type { Token } from "markdown-it";
 import { createTextAttributes, parseColor, StyledText, type TextChunk } from "@opentui/core";
 import { Logger } from "tslog";
@@ -44,6 +45,25 @@ export function flushLogBuffer() {
 }
 
 const themeListeners: Set<() => void> = new Set([]);
+
+// Avoid Shiki's default Oniguruma WASM engine, whose retained memory grows to
+// tens of megabytes after the first code block. The bundled language loaders
+// remain lazy: a grammar is loaded only when a document uses it.
+const createHighlighter = createBundledHighlighter({
+  langs: Shiki.bundledLanguages,
+  themes: Shiki.bundledThemes,
+  engine: Shiki.createJavaScriptRegexEngine,
+});
+let highlighterPromise: ReturnType<typeof createHighlighter> | undefined;
+
+async function highlightCode(code: string, lang: Shiki.BundledLanguage) {
+  const highlighter = await (highlighterPromise ??= createHighlighter({
+    langs: [],
+    themes: ["github-dark"],
+  }));
+  await highlighter.loadLanguage(lang);
+  return highlighter.codeToTokens(code, { lang, theme: "github-dark" });
+}
 
 // The theme listeners set contain functions to clear/delete themselves.
 // This function goes through each item and calls them in order to delete
@@ -462,10 +482,18 @@ export async function codeBlock(token: Token) {
     Object.keys(Shiki.bundledLanguages).includes(token.info)
     || Object.keys(Shiki.bundledLanguagesAlias).includes(token.info)
   ) {
-    const shikiTokens = await Shiki.codeToTokens(token.content, {
-      lang: token.info as Shiki.BundledLanguage,
-      theme: "github-dark",
-    });
+    let shikiTokens;
+    try {
+      shikiTokens = await highlightCode(token.content, token.info as Shiki.BundledLanguage);
+    } catch {
+      // Some bundled grammars use Oniguruma patterns the JS regex engine
+      // cannot translate. Keep the document readable by showing those blocks
+      // as plain text rather than failing the entire document render.
+      return {
+        code: token.content,
+        language: token.info || "plain",
+      };
+    }
     const stylizedCodeArr = [];
     for (let line of shikiTokens.tokens) {
       let styledTokens = [];

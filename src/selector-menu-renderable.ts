@@ -14,6 +14,7 @@ import {
   OptimizedBuffer,
   PasteEvent,
   MouseEvent,
+  StyledText,
 } from "@opentui/core";
 import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui";
 import fuzzysort, { type SnapshotKeys } from "fuzzysort";
@@ -56,6 +57,7 @@ export interface SelectorMenuOptions<
   searchDescription?: boolean;
   currentFocusedElement: () => Renderable;
   placeholder: string;
+  customRenderable?: Renderable;
   backgroundColor?: ColorInput;
   showDescription?: boolean;
   descriptionColor?: ColorInput;
@@ -75,7 +77,9 @@ export class SelectorMenuRenderable extends Renderable {
   private holdingBox: BoxRenderable;
   private searchBox: InputRenderable;
   private menu: SelectRenderable;
+  private hintText: TextRenderable;
   private _backgroundColor: ColorInput;
+  private _customRenderable: Renderable | undefined;
 
   constructor(ctx: RenderContext, options: SelectorMenuOptions) {
     super(ctx, options);
@@ -91,6 +95,7 @@ export class SelectorMenuRenderable extends Renderable {
       keys: this.searchDescription ? ["name", "description"] : ["name"],
     });
     this._backgroundColor = options.backgroundColor ?? "transparent";
+    this._customRenderable = options.customRenderable;
     thisRenderable.position = "absolute";
     thisRenderable.onSizeChange = () => {
       holdingBox.top = Math.max(0, Math.floor((ctx.height - thisRenderable.height) / 2));
@@ -114,10 +119,12 @@ export class SelectorMenuRenderable extends Renderable {
       },
     });
     this.holdingBox = holdingBox;
+
     const searchBox = new InputRenderable(ctx, {
       placeholder: options.placeholder,
     });
     this.searchBox = searchBox;
+
     const menu = new SelectRenderable(ctx, {
       height: "100%",
       options: options.options,
@@ -136,13 +143,18 @@ export class SelectorMenuRenderable extends Renderable {
       }),
     });
     this.menu = menu;
+
     const hintText = new TextRenderable(ctx, {
       content: "tab  Switch focus",
       fg: "#666",
       textAlign: "center",
     });
+    this.hintText = hintText;
+
     holdingBox.add(searchBox);
     holdingBox.add(menu);
+    const customRenderable = options.customRenderable;
+    if (customRenderable) holdingBox.add(customRenderable);
     holdingBox.add(hintText);
     thisRenderable.add(holdingBox);
 
@@ -162,17 +174,17 @@ export class SelectorMenuRenderable extends Renderable {
     // Navigating through the selector menu
     const keymap = createDefaultOpenTuiKeymap(renderer);
     keymap.registerLayer({
-      enabled: () => thisRenderable.focused || thisRenderable.hasFocusedDescendant,
+      enabled: () => thisRenderable.visible && !this._customRenderable?.visible,
       commands: [
         {
-          name: "app.themeSelector.close",
+          name: "app.selectorMenu.close",
           run() {
             thisRenderable.visible = false;
             options.currentFocusedElement().focus();
           },
         },
         {
-          name: "app.themeSelector.switchFocus",
+          name: "app.selectorMenu.switchFocus",
           run() {
             if (menu.focused) {
               searchBox.focus();
@@ -183,8 +195,23 @@ export class SelectorMenuRenderable extends Renderable {
         },
       ],
       bindings: [
-        { key: "escape", cmd: "app.themeSelector.close" },
-        { key: "tab", cmd: "app.themeSelector.switchFocus" },
+        { key: "escape", cmd: "app.selectorMenu.close" },
+        { key: "tab", cmd: "app.selectorMenu.switchFocus" },
+      ],
+    });
+    keymap.registerLayer({
+      enabled: () => thisRenderable.visible && this._customRenderable?.visible,
+      commands: [
+        {
+          name: "app.selectorMenu.customRenderable.close",
+          run() {
+            thisRenderable.closeCustomRenderable();
+          },
+        },
+      ],
+      bindings: [
+        { key: "return", cmd: "app.selectorMenu.customRenderable.close" },
+        { key: "escape", cmd: "app.selectorMenu.customRenderable.close" },
       ],
     });
   }
@@ -210,6 +237,15 @@ export class SelectorMenuRenderable extends Renderable {
     this.searchBox.value = "";
   }
 
+  get backgroundColor() {
+    return this._backgroundColor;
+  }
+
+  set backgroundColor(color: ColorInput) {
+    this.holdingBox.backgroundColor = color;
+    this._backgroundColor = color;
+  }
+
   override focus() {
     super.focus();
     this.holdingBox.visible = true;
@@ -218,12 +254,26 @@ export class SelectorMenuRenderable extends Renderable {
     this.searchBox.focus();
   }
 
-  get backgroundColor() {
-    return this._backgroundColor;
+  openCustomRenderable() {
+    if (!this._customRenderable) return;
+
+    this.menu.visible = false;
+    this.searchBox.visible = false;
+    this.hintText.content = new StyledText([
+      { __isChunk: true, text: "Enter/Esc  Return to menu" },
+    ]);
+
+    this._customRenderable.visible = true;
   }
 
-  set backgroundColor(color: ColorInput) {
-    this.holdingBox.backgroundColor = color;
-    this._backgroundColor = color;
+  closeCustomRenderable() {
+    if (!this._customRenderable) return;
+
+    this.menu.visible = true;
+    this.searchBox.visible = true;
+    this.searchBox.focus();
+    this.hintText.content = new StyledText([{ __isChunk: true, text: "tab  Switch focus" }]);
+
+    this._customRenderable.visible = false;
   }
 }

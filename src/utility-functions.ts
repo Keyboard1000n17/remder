@@ -20,6 +20,7 @@ import { type ProcessedToken } from "./stylize";
 import { createColorPalette, parseAnsiSequences } from "ansi-sequence-parser";
 import { finalOpts as args } from "./config.js";
 import { type DeepRequired, type Theme, themes } from "./themes.js";
+import { homedir } from "node:os";
 
 const selectedTheme: DeepRequired<Theme> | undefined = themes[args.values.theme];
 if (!selectedTheme) {
@@ -298,15 +299,20 @@ export function colorStringsToChalkInstance(fg: string, bg: string) {
  * in the user's preferred application.
  * */
 export function open(target: string) {
-  const command =
-    process.platform === "win32"
-      ? "explorer.exe"
-      : process.platform === "darwin"
-        ? "open"
-        : "xdg-open";
+  const isWindows = process.platform === "win32";
+  const expandedTarget = target.startsWith("~") ? target.replace("~", homedir()) : target;
+  const unixExecutable = process.platform === "darwin" ? "open" : "xdg-open";
 
-  return Bun.spawn([command, target], {
-    stdio: ["ignore", "ignore", "ignore"],
-    detached: true,
-  });
+  const command = isWindows
+    ? ["cmd.exe", "/d", "/v:off", "/c", 'start "" "%REMDER_OPEN_TARGET%"']
+    : [unixExecutable, expandedTarget];
+
+  return {
+    command: command[0]!,
+    process: Bun.spawn(command, {
+      ...(isWindows ? { env: { ...process.env, REMDER_OPEN_TARGET: target } } : {}),
+      stdio: ["ignore", "ignore", "pipe"],
+      detached: true,
+    }),
+  };
 }

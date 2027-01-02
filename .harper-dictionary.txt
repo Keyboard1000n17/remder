@@ -8,6 +8,7 @@ TTY
 TextChunks
 endregion
 markdown
+prefetch
 remder
 renderables
 stdout

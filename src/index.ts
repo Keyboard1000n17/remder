@@ -563,7 +563,7 @@ keymap.registerLayer({
   enabled: () =>
     !themeSelector.hasFocusedDescendant
     && !searchRow.hasFocusedDescendant
-    && !linkBrowserBox.hasFocusedDescendant,
+    && !linkBrowserBox.visible,
   commands: [
     //#region quit
     {
@@ -1140,10 +1140,20 @@ const transformLinksArrayToSelectOption: (
 ) => SelectOption[] = (linksArray: { link: string; text: string }[]) =>
     linksArray.map((link) => ({ name: link.text, description: link.link, value: link.link }));
 
+const linkBrowserInfoText = new TextRenderable(renderer, {
+  textAlign: "center",
+});
+
+const setText = (text: string, color: "red" | "white") => {
+  linkBrowserInfoText.content = new StyledText([{ __isChunk: true, text }]);
+  linkBrowserInfoText.fg = parseColor(color);
+};
+
 const linkBrowserBox = new SelectorMenuRenderable(renderer, {
   options: transformLinksArrayToSelectOption(linksArray),
   searchDescription: true,
   currentFocusedElement: () => focusedElement!,
+  customRenderable: linkBrowserInfoText,
   placeholder: "Search hyperlink text",
   showDescription: true,
   height: "50%",
@@ -1151,9 +1161,25 @@ const linkBrowserBox = new SelectorMenuRenderable(renderer, {
   zIndex: 5,
   visible: false,
   backgroundColor: theme.background.bottomBar,
-  onSelect(option) {
-    open(option.value);
-    this.visible = false;
+  async onSelect(option) {
+    const openProcess = open(option.value);
+    const exitCode = await openProcess.process.exited;
+    const command = openProcess.command;
+
+    console.log(exitCode);
+
+    // On success
+    if (exitCode === 0) {
+      this.visible = false;
+      return;
+    }
+
+    // Error handling
+    setText(
+      `${command} failed with exit code ${exitCode} with the following text\n\n${await openProcess.process.stderr.text()}`,
+      "red",
+    );
+    linkBrowserBox.openCustomRenderable();
   },
 });
 
